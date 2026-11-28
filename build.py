@@ -1,6 +1,8 @@
 src='src/'
 core=open(src+'core.js').read().split("// ---------- Demo-Kumpels")[0]
-ui=open(src+'ui.js').read()
+import datetime, json
+VER=datetime.datetime.now().strftime('%Y.%m.%d-%H%M')
+ui="const APP_VERSION = '"+VER+"';\n"+open(src+'ui.js').read()
 css=open(src+'style.css').read()
 html=f'''<!DOCTYPE html>
 <html lang="de">
@@ -38,4 +40,5 @@ html=f'''<!DOCTYPE html>
 </html>
 '''
 open('index.html','w').write(html)
-print(len(html))
+open('version.json','w').write(json.dumps({'v':VER}))
+print(VER, len(html))

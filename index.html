@@ -298,6 +298,7 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .bfcard span{font-size:13px;color:var(--mute);line-height:1.35}
 .bfcard.on{border:2px solid var(--red)}
 .bfcard:hover{background:var(--sur)}
+.upd{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:40;width:min(540px,calc(100% - 20px));display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px 10px 16px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.3)}
 
 #app{padding-top:env(safe-area-inset-top,0px)}
 </style>
@@ -487,6 +488,7 @@ function computeStats(u, logs, tk = today()) {
 
 if (typeof module !== 'undefined') module.exports = { computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
 
+const APP_VERSION = '2026.11.28-1240';
 // ---------- NOSKIP app ----------
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -978,7 +980,7 @@ function viewProfile(id) {
       <div class="box"><b>Level</b>${trend(oh, x => esc(x.v), 'Wir speichern das Level jeden Tag, an dem es sich ändert. Ab der zweiten Änderung siehst du hier die Kurve.')}</div>
       <div class="box" style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Körpergewicht</b>${own ? '<button class="btn sm" data-act="weight-open">Gewicht eintragen</button>' : ''}</div>${trend(wh, x => fmtKg(Number(x.v)), own ? 'Trag dein Gewicht regelmäßig ein, dann siehst du hier, wie es sich entwickelt.' : 'Noch nicht genug Einträge für eine Kurve.')}</div></div>
     <div class="sec"><h2>Letzte Skips</h2>${skips.length ? `<div class="list">${skips.map(l => `<div class="row" style="cursor:default"><span class="grow"><b>${WDL[wd(l.date)]}, ${fmtDate(l.date)} · ${esc(l.title || 'Training')}</b>${l.note ? `<span>„${esc(l.note)}“</span>` : ''}</span><span class="tag ${l.reason === 'lazy' ? 'red' : 'yel'}">${esc(reasonName(l.reason))}</span></div>`).join('')}</div>` : '<p class="hint">Keine Skips. Respekt.</p>'}</div>
-    ${own ? `<div class="sec"><h2>Konto</h2><div class="list"><div class="row" style="cursor:default"><span class="grow"><b>E-Mail</b><span>${esc(S.email || '–')}</span></span></div></div><div class="btns" style="margin-top:12px"><button class="btn" data-act="pw-open">Passwort ändern</button><button class="btn dark" data-act="logout">Ausloggen</button></div><button class="btn ghost wide danger" style="margin-top:10px" data-act="del-open">Konto löschen</button></div>` : ''}`;
+    ${own ? `<div class="sec"><h2>Konto</h2><div class="list"><div class="row" style="cursor:default"><span class="grow"><b>E-Mail</b><span>${esc(S.email || '–')}</span></span></div></div><div class="btns" style="margin-top:12px"><button class="btn" data-act="pw-open">Passwort ändern</button><button class="btn dark" data-act="logout">Ausloggen</button></div><button class="btn ghost wide danger" style="margin-top:10px" data-act="del-open">Konto löschen</button><p class="hint" style="margin-top:12px;text-align:center">App-Version ${esc(APP_VERSION)}</p></div>` : ''}`;
 }
 function blankForm(u) {
   const b = (u && u.body) || {};
@@ -1441,9 +1443,17 @@ async function handleSession(session) {
   render();
   pollT = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 45000);
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.uid) refresh(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (S.uid) refresh(); checkVersion(); } });
+let lastVCheck = 0;
+async function checkVersion() {
+  if (Date.now() - lastVCheck < 60000) return; lastVCheck = Date.now();
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); const j = await r.json();
+    if (j && j.v && j.v !== APP_VERSION && !$('#upd')) { const d = document.createElement('div'); d.id = 'upd'; d.className = 'upd'; d.innerHTML = '<span>Neue Version von NOSKIP verfügbar.</span><button class="btn sm pri" type="button">Jetzt aktualisieren</button>'; d.querySelector('button').onclick = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(j.v)); }; document.body.appendChild(d); }
+  } catch (e) { }
+}
 function boot() {
-  render();
+  render(); setTimeout(checkVersion, 2000);
   if (!window.supabase) { S.ready = true; S.fatal = 'Die App konnte nicht geladen werden. Prüf dein Internet und lade neu.'; return render(); }
   sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'PASSWORD_RECOVERY') { S.recovery = true; S.lg = blankLg(); }

@@ -279,3 +279,4 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .bfcard span{font-size:13px;color:var(--mute);line-height:1.35}
 .bfcard.on{border:2px solid var(--red)}
 .bfcard:hover{background:var(--sur)}
+.upd{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:40;width:min(540px,calc(100% - 20px));display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px 10px 16px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.3)}
