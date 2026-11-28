@@ -207,10 +207,10 @@ function authErr(e) {
   return 'Hat nicht geklappt. Nochmal versuchen.';
 }
 function viewAuth() {
-  const g = S.lg, logo = `<div class="logo"><i><b></b><b></b><b></b><b></b></i>NOSKIP</div>`;
+  const g = S.lg, logo = `<div class="logo"><img class="logo-img" src="logo-mark.png" alt="">NOSKIP</div>`;
   const err = g.err ? `<p class="err" role="alert">${esc(g.err)}</p>` : '';
   const field = (id, label, b, type, ac) => `<label class="f">${label}<input id="${id}" type="${type}" data-p="lg" data-b="${b}" value="${esc(g[b])}" autocomplete="${ac}"></label>`;
-  const hero = `<div class="hero"><h1>Kein Skip bleibt unbemerkt.</h1><p>Trag deinen Trainingsplan ein, check mit Beweisfoto ein und sieh, ob deine Freunde durchziehen. Dein Level steigt mit jedem Training.</p></div>`;
+  const hero = `<div class="hero"><img class="hero-logo" src="logo-hero.jpg" alt="NOSKIP Logo" width="640" height="319"><h1>Kein Skip bleibt unbemerkt.</h1><p>Trag deinen Trainingsplan ein, check mit Beweisfoto ein und sieh, ob deine Freunde durchziehen. Dein Level steigt mit jedem Training.</p></div>`;
   if (S.recovery) return `<form class="ob" data-form="newpw">${logo}<div><h1>Neues Passwort</h1><p class="mute" style="margin-top:8px">Leg ein neues Passwort für ${esc(S.email || 'dein Konto')} fest.</p></div>${field('lg-pw', 'Neues Passwort <span class="hint">mind. 8 Zeichen</span>', 'pw', 'password', 'new-password')}${field('lg-pw2', 'Wiederholen', 'pw2', 'password', 'new-password')}${err}<button class="btn pri wide" ${g.busy ? 'disabled' : ''}>Speichern</button></form>`;
   if (g.mode === 'sent') return `<div class="ob">${logo}<div><h1>Schau in dein Postfach</h1><p style="margin-top:8px">Wir haben eine Mail an <b>${esc(g.email)}</b> geschickt. Klick auf den Link darin, dann geht's hier weiter.</p><p class="mute" style="margin-top:8px">Nichts da? Schau im Spam-Ordner. Die Mail kommt von Supabase.</p></div><button class="btn wide" data-act="lg-mode" data-v="login">Zurück zum Login</button></div>`;
   if (g.mode === 'signup') return `<form class="ob" data-form="signup">${logo}${hero}<h2>Konto erstellen</h2>${field('lg-email', 'E-Mail', 'email', 'email', 'email')}${field('lg-pw', 'Passwort <span class="hint">mind. 8 Zeichen</span>', 'pw', 'password', 'new-password')}${field('lg-pw2', 'Passwort wiederholen', 'pw2', 'password', 'new-password')}${err}
@@ -267,9 +267,9 @@ async function refreshMine() {
 
 // ---------- views ----------
 function shell() {
-  if (S.fatal) return `<div class="ob"><div class="logo"><i><b></b><b></b><b></b><b></b></i>NOSKIP</div><h1>Ups</h1><p>${esc(S.fatal)}</p></div>`;
+  if (S.fatal) return `<div class="ob"><div class="logo"><img class="logo-img" src="logo-mark.png" alt="">NOSKIP</div><h1>Ups</h1><p>${esc(S.fatal)}</p></div>`;
   if (S.ready && (!S.uid || S.recovery)) { if (!S.lg) S.lg = blankLg(); return `<main id="main">${viewAuth()}</main>`; }
-  if (!S.ready) return `<div class="splash"><div class="logo"><i><b></b><b></b><b></b><b></b></i>NOSKIP</div><p class="mute">Lädt deine Squad…</p></div>`;
+  if (!S.ready) return `<div class="splash"><div class="logo"><img class="logo-img" src="logo-mark.png" alt="">NOSKIP</div><p class="mute">Lädt deine Squad…</p></div>`;
   if (!me() || S.view === 'ob') {
     return `<main id="main">${viewOnboarding()}</main>`;
   }
@@ -282,7 +282,7 @@ function shell() {
   else if (S.view === 'user' && S.users[S.viewUser]) main = viewProfile(S.viewUser);
   else main = viewFeed();
   const nav = [['feed', 'home', 'Feed'], ['squad', 'squad', 'Squad'], ['ci', '', ''], ['plan', 'plan', 'Plan'], ['profile', 'me', 'Profil']];
-  return `<header class="top"><div class="logo"><i><b></b><b></b><b></b><b></b></i>NOSKIP</div>
+  return `<header class="top"><div class="logo"><img class="logo-img" src="logo-mark.png" alt="">NOSKIP</div>
     <button class="back" data-act="go" data-v="profile" aria-label="Mein Profil, Level ${st.ovr}">${ovrChip(st.ovr)}${avatar(u, 's')}</button></header>
     ${S.netNote ? `<p class="note">${esc(S.netNote)}</p>` : ''}
     <main id="main">${main}</main>
@@ -507,7 +507,7 @@ function viewOnboarding() {
   const o = S.ob;
   const steps = `<div class="steps" aria-label="Schritt ${o.step + 1} von 5">${[0, 1, 2, 3, 4].map(i => `<i class="${i <= o.step ? 'on' : ''}"></i>`).join('')}</div>`;
   const nav = (next = 'Weiter') => `${o.err ? `<p class="err" role="alert">${esc(o.err)}</p>` : ''}<div class="btns">${o.step > 0 ? '<button class="btn ghost" data-act="ob-back">Zurück</button>' : ''}<button class="btn pri" data-act="ob-next">${next}</button></div>`;
-  const logo = `<div class="logo"><i><b></b><b></b><b></b><b></b></i>NOSKIP</div>`;
+  const logo = `<div class="logo"><img class="logo-img" src="logo-mark.png" alt="">NOSKIP</div>`;
   if (o.step === 0) return `<div class="ob">${logo}${steps}<div><h1>Kein Skip bleibt unbemerkt.</h1><p class="mute" style="margin-top:8px">Erst dein Profil. Das sehen deine Freunde.</p></div>
     <div class="avpick">${avatar({ uid: S.uid, name: o.name || '?', avatar: o.avatar }, 'l')}<label class="btn filebtn">${o.avatar ? 'Anderes Bild' : 'Profilbild wählen'}<input type="file" accept="image/*" id="ob-avatar" data-img="ob"></label></div>
     <label class="f">Name<input id="ob-name" type="text" data-p="ob" data-b="name" value="${esc(o.name)}" maxlength="30" autocomplete="given-name"></label>

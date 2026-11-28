@@ -256,3 +256,8 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .hero h1{font-size:40px}
 .hero p{color:color-mix(in srgb,var(--bg) 75%,transparent)}
 .ob h2{margin-top:6px}
+/* logo */
+.logo-img{width:34px;height:34px;border-radius:9px;display:block;flex:none;background:#000}
+.hero{background:#000;color:#fff}
+.hero p{color:#c9c9c9}
+.hero-logo{width:min(100%,360px);height:auto;margin:-6px auto 4px;display:block}
