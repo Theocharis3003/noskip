@@ -666,7 +666,11 @@ function sheetPlan() {
     <div class="stack"><div class="exhead" aria-hidden="true"><span>Übung</span><span>Sätze</span><span>Wdh.</span><span>kg</span><span></span></div>
     ${e.items.map((it, i) => `<div class="exrow"><input id="pe-n-${i}" type="text" aria-label="Übung" data-pe="n" data-i="${i}" value="${esc(it.n)}" placeholder="Übung"><input id="pe-s-${i}" type="number" inputmode="numeric" aria-label="Sätze" data-pe="s" data-i="${i}" value="${esc(it.s)}"><input id="pe-r-${i}" type="text" aria-label="Wiederholungen" data-pe="r" data-i="${i}" value="${esc(it.r)}"><input id="pe-w-${i}" type="number" inputmode="decimal" aria-label="Gewicht" data-pe="w" data-i="${i}" value="${esc(it.w)}"><button class="icon-x" data-act="pe-del" data-i="${i}" aria-label="Entfernen">×</button></div>`).join('')}
     <button class="btn" data-act="pe-add">+ Übung</button></div>` : '<p class="hint">Ruhetage zählen nicht gegen dich. Wer trotzdem trainiert, kriegt Bonus.</p>'}
+    ${(() => { const c = S.clip, same = c && c.pid === e.pid && c.d === e.d; return `<div class="box clipbox"><b>Kopieren & Einfügen</b><div class="btns">${e.type === 'train' ? '<button class="btn sm" data-act="pe-copy">Diesen Tag kopieren</button>' : ''}${c && !same ? `<button class="btn sm pri" data-act="pe-paste">Einfügen: ${esc(c.day.title || 'Training')}</button>` : ''}</div><p class="hint">${c ? (same ? `„${esc(c.day.title || 'Training')}“ ist kopiert. Öffne jetzt einen anderen Tag, auch in einem anderen Plan, und tipp auf Einfügen.` : `Kopiert: „${esc(c.day.title || 'Training')}“ von ${esc(c.from)}. Einfügen ersetzt diesen Tag und speichert sofort.`) : 'Kopiere einen Trainingstag und füg ihn an einem anderen Tag ein, so musst du nichts doppelt eintragen.'}</p></div>`; })()}
     <button class="btn pri wide" data-act="pe-save">Speichern</button>`;
+}
+function dayFromPe(e) {
+  return e.type === 'train' ? { type: 'train', title: e.title.trim().slice(0, 40) || 'Training', items: e.items.filter(i => String(i.n).trim()).slice(0, 15).map(i => ({ n: String(i.n).trim().slice(0, 60), s: clamp(Math.round(num(i.s) || 1), 1, 20), r: num(i.r) != null && String(num(i.r)) === String(i.r).trim() ? num(i.r) : String(i.r).trim().slice(0, 12), w: num(i.w) || '' })) } : { type: 'rest' };
 }
 function sheetNewPlan() {
   const e = S.np;
@@ -809,8 +813,15 @@ document.addEventListener('click', async ev => {
   if (act === 'pe-add') { S.pe.items.push({ n: '', s: 3, r: 10, w: '' }); renderSheet(); const el = $(`#pe-n-${S.pe.items.length - 1}`); if (el) el.focus(); return; }
   if (act === 'pe-del') { S.pe.items.splice(+a.dataset.i, 1); return renderSheet(); }
   if (act === 'pe-save') {
-    const e = S.pe, day = e.type === 'train' ? { type: 'train', title: e.title.trim().slice(0, 40) || 'Training', items: e.items.filter(i => String(i.n).trim()).slice(0, 15).map(i => ({ n: String(i.n).trim().slice(0, 60), s: clamp(Math.round(num(i.s) || 1), 1, 20), r: num(i.r) != null && String(num(i.r)) === String(i.r).trim() ? num(i.r) : String(i.r).trim().slice(0, 12), w: num(i.w) || '' })) } : { type: 'rest' };
+    const e = S.pe, day = dayFromPe(e);
     if (await savePlans(P => { const pl = P.plans.find(x => x.id === e.pid); if (pl) { pl.days = pl.days || {}; pl.days[e.d] = day; } }, `${WDL[e.d]} gespeichert.`)) closeSheet();
+    return;
+  }
+  if (act === 'pe-copy') { const e = S.pe, day = dayFromPe(e); S.clip = { day, pid: e.pid, d: e.d, from: `${WD[e.d]} (${e.pname || 'Plan'})` }; toast(`„${day.title}“ kopiert. Öffne einen anderen Tag und tipp auf Einfügen.`); return renderSheet(); }
+  if (act === 'pe-paste') {
+    const e = S.pe, c = S.clip; if (!c) return;
+    const day = clone(c.day);
+    if (await savePlans(P => { const pl = P.plans.find(x => x.id === e.pid); if (pl) { pl.days = pl.days || {}; pl.days[e.d] = day; } }, `„${day.title}“ am ${WDL[e.d]} eingefügt.`)) closeSheet();
     return;
   }
   if (act === 'np-open') { S.np = { name: '', kind: me().goal || 'gym', tpl: 'empty', err: '' }; return openSheet('np'); }

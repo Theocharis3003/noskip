@@ -294,3 +294,4 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .today .xp-bar{background:color-mix(in srgb,currentColor 18%,transparent)}
 .today.done .xp-bar i,.today.rest .xp-bar i,.today.skip .xp-bar i{background:#fff}
 @media(prefers-reduced-motion:reduce){.xp-bar i{transition:none}}
+.clipbox{background:var(--sur);border-style:dashed}
