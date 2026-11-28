@@ -326,6 +326,13 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .pushnote{display:grid;gap:8px}
 .kv small{font-size:12px;color:var(--mute);line-height:1.3;margin-top:2px}
 .kv div{align-content:start}
+/* Erklärungen */
+.info{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--mute);background:none;color:var(--mute);font:700 13px/1 Barlow,sans-serif;font-style:italic;cursor:pointer;vertical-align:middle;padding:0;flex:none}
+.info:hover{color:var(--ink);border-color:var(--ink)}
+.infoline{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--mute)}
+.dl{display:grid;grid-template-columns:max-content 1fr;gap:10px 16px;margin:0;align-items:baseline}
+.dl dt{font:800 18px/1.2 var(--cond)}
+.dl dd{margin:0;color:var(--mute);line-height:1.4}
 
 #app{padding-top:env(safe-area-inset-top,0px)}
 </style>
@@ -593,7 +600,7 @@ function computeStats(u, logs, tk = today()) {
 
 if (typeof module !== 'undefined') module.exports = { settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
 
-const APP_VERSION = '2026.11.28-1452';
+const APP_VERSION = '2026.11.28-1458';
 // ---------- NOSKIP app ----------
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1023,7 +1030,7 @@ function todayCard() {
   if (l && l.status === 'done') return `<section class="today done"><p class="mute">${date} · erledigt</p><h1>${esc(l.title || 'Training')} ist drin.</h1><p>Deine Squad sieht's. ${l.prs && l.prs.length ? `Gesteigert: ${esc(l.prs.map(x => x.n).join(', '))}.` : ''}</p>${weekLine()}</section>`;
   if (l && l.status === 'skip') return `<section class="today skip"><p class="mute">${date} · geskippt</p><h1>Heute geskippt: ${esc(reasonName(l.reason))}</h1><p>Deine Freunde sehen den Grund.${(() => { const ap = activePlan(u); if (!ap || !ap.flex) return ''; const nx = planFor(u, addDays(tk, 1), m); return nx ? ` Dein Plan ist flexibel: Morgen ist ${esc(nx.title || 'Training')} dran.` : ''; })()}</p><div class="btns"><button class="btn" data-act="ci-open">Doch noch trainieren</button><button class="btn" data-act="skip-undo">Skip zurücknehmen</button></div></section>`;
   const ap = activePlan(u);
-  if (!p) return `<section class="today rest"><p class="mute">${date}${ap ? ' · ' + esc(ap.name) : ''}</p><h1>Ruhetag</h1><p>Erholung zählt auch. Wenn du trotzdem gehst, gibt's Bonus für die Quote.</p>${weekLine()}<div class="btns"><button class="btn" data-act="ci-open">Freies Training eintragen</button>${!ap || !trainDays(ap) ? '<button class="btn" data-act="go" data-v="plan">Plan erstellen</button>' : ''}</div></section>`;
+  if (!p) return `<section class="today rest"><p class="mute">${date}${ap ? ' · ' + esc(ap.name) : ''}</p><h1>Ruhetag</h1>${weekLine()}<div class="btns"><button class="btn" data-act="ci-open">Freies Training eintragen</button>${!ap || !trainDays(ap) ? '<button class="btn" data-act="go" data-v="plan">Plan erstellen</button>' : ''}</div></section>`;
   return `<section class="today"><p class="mute">${date} · ${ap ? esc(ap.name) : 'steht im Plan'}</p><h1>Heute: ${esc(p.title || 'Training')}</h1>
     ${p.items && p.items.length ? `<ul>${p.items.slice(0, 6).map(i => `<li>${esc(i.n)}</li>`).join('')}</ul>` : ''}
     ${weekLine()}<div class="btns"><button class="btn pri" data-act="ci-open">Check-in mit Foto</button><button class="btn" data-act="skip-open">Skippen</button></div></section>`;
@@ -1081,7 +1088,7 @@ function postHTML(it) {
     ${l.note ? `<p>${esc(l.note)}</p>` : ''}</div>${foot}</article>`;
 }
 
-const EXPLAIN = `<div class="explain"><p><b>In Folge (Streak):</b> so viele geplante Trainings hintereinander durchgezogen, ohne Skip oder Fehltag. Ruhetage unterbrechen nicht.</p><p><b>Quote:</b> Anteil der geplanten Trainings der letzten 4 Wochen, die wirklich gemacht wurden. 6 von 7 geschafft = 86 %.</p></div>`;
+const EXPLAIN = `<div class="infoline">${'<button class="info" data-act="info" data-v="stats" aria-label="Erklärung">i</button>'}<span>Was bedeuten „in Folge“ und „Quote“?</span></div>`;
 function commentsHTML(owner, key) {
   const list = S.comments[key] || [], open = !!S.cmOpen[key];
   if (!list.length && !open) return '';
@@ -1127,12 +1134,12 @@ function viewPlan() {
       <p class="chips" style="gap:6px;margin:-4px 0 12px">${act ? '<span class="tag grn">Aktiv</span>' : '<span class="tag">Nicht aktiv</span>'}<span class="tag">${esc((GOALS[open.kind] || GOALS.fit).n)}</span><span class="tag">${n} Trainingstage</span></p>
       <div class="btns">${act ? '' : `<button class="btn pri" data-act="plan-activate" data-v="${esc(open.id)}">Als aktiv setzen</button>`}<button class="btn" data-act="pname-open" data-v="${esc(open.id)}">Umbenennen</button><button class="btn ghost" data-act="pdel-open" data-v="${esc(open.id)}">Löschen</button></div>
       <div class="box" style="margin-top:14px"><div class="perf-h"><b style="font:800 20px/1.1 var(--cond)">Fester Trainingsplan</b><div class="chips"><button class="chip sm" data-act="plan-flex" data-v="${esc(open.id)}" data-f="0" aria-pressed="${!open.flex}">Ja</button><button class="chip sm" data-act="plan-flex" data-v="${esc(open.id)}" data-f="1" aria-pressed="${!!open.flex}">Nein</button></div></div>
-      <p class="small mute">${open.flex ? '<b>Flexibel:</b> Skippst du ein Training, rutscht der ganze Plan einen Tag nach hinten. Das geskippte Training ist am nächsten Tag dran.' : '<b>Fest:</b> Die Trainings bleiben an ihren Wochentagen. Skippst du, fällt das Training aus und es geht normal weiter.'}</p></div>
+      <p class="small mute">${open.flex ? 'Skip schiebt den Plan einen Tag nach hinten.' : 'Trainings bleiben an ihren Wochentagen.'}</p></div>
       ${open.flex && act ? (() => { const m = logMap(S.uid), sh = planShift(u, open, addDays(today(), 1), m); return `<div class="sec" style="padding:16px 0 4px"><h3>So sieht deine Woche gerade aus</h3><p class="hint">${sh ? `Durch ${sh} ${sh === 1 ? 'Skip' : 'Skips'} ist dein Plan um ${sh % 7 === 0 ? 'eine volle Woche' : (sh % 7) + (sh % 7 === 1 ? ' Tag' : ' Tage')} verschoben.` : 'Noch nichts verschoben.'}</p><div class="list">${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(today(), i), p = planFor(u, k, m); return `<div class="row" style="cursor:default"><span class="rank" style="font-size:16px;width:64px;text-align:left">${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : WD[wd(k)] + ' ' + fmtDate(k)}</span><span class="grow"><b>${p ? esc(p.title || 'Training') : '<span class="mute">Ruhetag</span>'}</b>${m[k] ? `<span>${m[k].status === 'skip' ? 'geskippt' : 'erledigt'}</span>` : ''}</span></div>`; }).join('')}</div></div>`; })() : ''}
-      <p class="hint" style="margin-top:10px">${open.flex ? 'Grundplan, also die Reihenfolge ohne Skips.' : ''} Tipp auf einen Tag, um ihn zu bearbeiten.${act ? ' Dieser Plan zählt für Check-ins, Quote und Level und ist für deine Freunde sichtbar.' : ''}</p></div>
+      <p class="hint" style="margin-top:10px">${open.flex ? 'Grundplan ohne Skips. ' : ''}Tipp auf einen Tag zum Bearbeiten.</p></div>
       ${planDaysHTML(open, true)}`;
   }
-  return `<div class="sec"><h2 style="font-size:36px">Meine Pläne</h2><p class="hint">Du kannst mehrere Pläne haben, zum Beispiel einen fürs Gym und einen fürs Laufen. Nur der aktive zählt für Check-ins, Quote und Level und ist für deine Freunde sichtbar.</p></div>
+  return `<div class="sec"><h2 style="font-size:36px">Meine Pläne ${info('plans')}</h2></div>
     ${P.plans.length ? `<div class="week">${P.plans.map(p => `<button class="plan-card ${p.id === P.active ? 'on' : ''}" data-act="plan-open" data-v="${esc(p.id)}">${svg(GOALS[p.kind] ? p.kind : 'fit', 'pc-ic')}<span class="t"><b>${esc(p.name)}</b><span>${esc((GOALS[p.kind] || GOALS.fit).n)} · ${trainDays(p)} Trainingstage · ${p.flex ? 'flexibel' : 'fest'}</span></span>${p.id === P.active ? '<span class="tag grn">Aktiv</span>' : '<span class="mute" aria-hidden="true">›</span>'}</button>`).join('')}</div>`
       : `<div class="empty"><h3>Noch kein Plan</h3><p class="mute">Leg deinen ersten Plan an, leer oder aus einer Vorlage.</p></div>`}
     <div class="sec"><button class="btn pri wide" data-act="np-open">+ Neuer Plan</button></div>`;
@@ -1145,8 +1152,7 @@ function heatmap(id) {
   const weeks = []; for (let k = start; k <= thisMon; k = addDays(k, 7)) weeks.push(k);
   const TT = { done: 'trainiert', skip: 'geskippt', miss: 'verpasst ohne Grund', rest: 'Ruhetag', open: 'heute, noch offen', plan: 'kommt noch', pre: 'vor dem Start', future: 'kommt noch' };
   const rows = weeks.map(w => `<span class="wk">${w === thisMon ? 'diese Woche' : 'ab ' + fmtDate(w)}</span>${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(w, i), st = dayStatus(u, m, k, tk); return `<i class="${st} ${k === tk ? 'now' : ''}" title="${WDL[wd(k)]}, ${fmtDate(k)}: ${TT[st] || ''}">${parseD(k).getDate()}</i>`; }).join('')}`).join('');
-  return `<p class="hint" style="margin-bottom:10px">Jede Zeile ist eine Woche, die aktuelle steht unten. Die Zahl ist der Tag im Monat.</p>
-    <div class="cal" role="img" aria-label="Trainingskalender"><span></span>${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="dh">${WD[d]}</span>`).join('')}${rows}</div>
+  return `<div class="cal" role="img" aria-label="Trainingskalender"><span></span>${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="dh">${WD[d]}</span>`).join('')}${rows}</div>
     <div class="legend"><span><i class="lg done"></i>trainiert</span><span><i class="lg skip"></i>geskippt (mit Grund)</span><span><i class="lg miss"></i>im Plan, aber nichts eingetragen</span><span><i class="lg rest"></i>Ruhetag</span><span><i class="lg open"></i>geplant, noch offen</span><span><i class="lg now"></i>heute</span></div>`;
 }
 function trend(list, fmt, emptyText, invert) {
@@ -1183,17 +1189,17 @@ function viewProfile(id) {
   const skips28 = L.filter(l => l.status === 'skip' && l.date >= since).length + (st.missed || 0);
   const pc = r => r == null ? '–' : Math.round(Math.min(1, r) * 100) + ' %';
   return head + `<div class="sec"><div class="kv">
-      <div><b>${at ? at.done : '…'}</b><span>Trainings</span><small>insgesamt${at ? ' seit ' + fmtDate(at.since) : ''}</small></div>
-      <div><b>${pc(st.rate)}</b><span>Quote</span><small>4 Wochen · all time ${at ? pc(at.rate) : '…'}</small></div>
-      <div><b>${st.streak || 0}</b><span>In Folge</span><small>aktuelle Serie</small></div>
-      <div><b>${at ? at.skips + at.missed : '…'}</b><span>Skips</span><small>insgesamt · 4 Wochen: ${skips28}</small></div></div>
-    <p class="hint" style="margin-top:8px">Quote = gemachte von geplanten Trainings, krank und verletzt zählen nicht mit. In Folge = Trainings hintereinander ohne Skip, Ruhetage unterbrechen nicht.</p></div>
+      <div><b>${at ? at.done : '…'}</b><span>Trainings</span><small>insgesamt</small></div>
+      <div><b>${pc(st.rate)}</b><span>Quote</span><small>4 Wochen<br>gesamt ${at ? pc(at.rate) : '…'}</small></div>
+      <div><b>${st.streak || 0}</b><span>In Folge</span><small>aktuell</small></div>
+      <div><b>${at ? at.skips + at.missed : '…'}</b><span>Skips</span><small>insgesamt<br>4 Wochen: ${skips28}</small></div></div>
+    <div class="infoline">${info('stats')}<span>Was bedeuten die Zahlen?</span></div></div>
     <div class="sec"><h2>Trainingskalender</h2>${heatmap(id)}</div>
-    <div class="sec"><h2>Aktiver Plan ${own ? '<button class="btn sm" data-act="go" data-v="plan">Pläne</button>' : ''}</h2>${ap ? `<p style="margin:-4px 0 10px"><span class="tag yel" style="font-size:15px">${esc(ap.name)}</span> <span class="tag">${esc((GOALS[ap.kind] || GOALS.fit).n)}</span> <span class="tag">${ap.flex ? 'flexibel' : 'fest'}</span></p>${ap.flex ? (() => { const m = logMap(id); return `<p class="hint" style="margin-bottom:8px">Flexibler Plan: Skips verschieben die Trainings. So sieht die Woche gerade aus:</p><div class="list">${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(tk, i), p = planFor(u, k, m); return `<div class="row" style="cursor:default;${i === 0 ? 'font-weight:700' : ''}"><span class="rank" style="font-size:16px;width:64px;text-align:left">${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : WD[wd(k)] + ' ' + fmtDate(k)}</span><span class="grow"><b>${p ? esc(p.title || 'Training') : '<span class="mute">Ruhetag</span>'}</b>${p && p.items && p.items.length ? `<span>${esc(p.items.map(x => x.n + (x.w ? ' ' + fmtKg(Number(x.w)) : '')).join(' · '))}</span>` : ''}</span></div>`; }).join('')}</div>`; })() : planDaysHTML(ap, false).replace('<div class="week">', '<div class="week" style="padding:0">')}` : '<p class="hint">Noch kein Plan angelegt.</p>'}</div>
-    <div class="sec"><h2>Fortschritt <small>erster Satz → bester Satz</small></h2>${prog.length ? `<div>${prog.slice(0, 12).map(x => `<div class="pr"><span><b class="prn">${esc(x.n)}</b><br><span class="small mute">Start ${fmtDate(x.f.d || tk)}: ${x.f.w ? setTxt(x.f) : esc(x.f.r) + ' Wdh.'}</span></span><span style="text-align:right"><b>${x.b.w ? setTxt(x.b) : esc(x.b.r) + ' Wdh.'}</b>${x.imp > 0.001 ? '<br><span class="tag grn">gesteigert</span>' : ''}</span></div>`).join('')}</div>` : `<p class="hint">${own ? 'Sobald du eincheckst und deine Sätze einträgst, siehst du hier, wie du dich bei jeder Übung steigerst.' : 'Noch keine Übungen eingetragen.'}</p>`}</div>
+    <div class="sec"><h2>Aktiver Plan ${own ? '<button class="btn sm" data-act="go" data-v="plan">Pläne</button>' : ''}</h2>${ap ? `<p style="margin:-4px 0 10px"><span class="tag yel" style="font-size:15px">${esc(ap.name)}</span> <span class="tag">${esc((GOALS[ap.kind] || GOALS.fit).n)}</span> <span class="tag">${ap.flex ? 'flexibel' : 'fest'}</span></p>${ap.flex ? (() => { const m = logMap(id); return `<div class="list">${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(tk, i), p = planFor(u, k, m); return `<div class="row" style="cursor:default;${i === 0 ? 'font-weight:700' : ''}"><span class="rank" style="font-size:16px;width:64px;text-align:left">${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : WD[wd(k)] + ' ' + fmtDate(k)}</span><span class="grow"><b>${p ? esc(p.title || 'Training') : '<span class="mute">Ruhetag</span>'}</b>${p && p.items && p.items.length ? `<span>${esc(p.items.map(x => x.n + (x.w ? ' ' + fmtKg(Number(x.w)) : '')).join(' · '))}</span>` : ''}</span></div>`; }).join('')}</div>`; })() : planDaysHTML(ap, false).replace('<div class="week">', '<div class="week" style="padding:0">')}` : '<p class="hint">Noch kein Plan angelegt.</p>'}</div>
+    <div class="sec"><h2>Fortschritt <small>erster Satz → bester Satz</small></h2>${prog.length ? `<div>${prog.slice(0, 12).map(x => `<div class="pr"><span><b class="prn">${esc(x.n)}</b><br><span class="small mute">Start ${fmtDate(x.f.d || tk)}: ${x.f.w ? setTxt(x.f) : esc(x.f.r) + ' Wdh.'}</span></span><span style="text-align:right"><b>${x.b.w ? setTxt(x.b) : esc(x.b.r) + ' Wdh.'}</b>${x.imp > 0.001 ? '<br><span class="tag grn">gesteigert</span>' : ''}</span></div>`).join('')}</div>` : `<p class="hint">${own ? 'Trag beim Check-in deine Sätze ein.' : 'Noch keine Übungen eingetragen.'}</p>`}</div>
     <div class="sec"><h2>Verlauf</h2>
-      <div class="box"><b>Level</b>${trend(oh, x => esc(x.v), 'Wir speichern das Level jeden Tag, an dem es sich ändert. Ab der zweiten Änderung siehst du hier die Kurve.')}</div>
-      <div class="box" style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Körpergewicht</b>${own ? '<button class="btn sm" data-act="weight-open">Gewicht eintragen</button>' : ''}</div>${trend(wh, x => fmtKg(Number(x.v)), own ? 'Trag dein Gewicht regelmäßig ein, dann siehst du hier, wie es sich entwickelt.' : 'Noch nicht genug Einträge für eine Kurve.')}</div></div>
+      <div class="box"><b>Level</b>${trend(oh, x => esc(x.v), 'Kurve ab der zweiten Änderung.')}</div>
+      <div class="box" style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Körpergewicht</b>${own ? '<button class="btn sm" data-act="weight-open">Gewicht eintragen</button>' : ''}</div>${trend(wh, x => fmtKg(Number(x.v)), own ? 'Kurve ab dem zweiten Eintrag.' : 'Noch nicht genug Einträge.')}</div></div>
     <div class="sec"><h2>Letzte Skips</h2>${skips.length ? `<div class="list">${skips.map(l => `<div class="row" style="cursor:default"><span class="grow"><b>${WDL[wd(l.date)]}, ${fmtDate(l.date)} · ${esc(l.title || 'Training')}</b>${l.note ? `<span>„${esc(l.note)}“</span>` : ''}</span><span class="tag ${l.reason === 'lazy' ? 'red' : 'yel'}">${esc(reasonName(l.reason))}</span></div>`).join('')}</div>` : '<p class="hint">Keine Skips. Respekt.</p>'}</div>
     ${own ? `<div class="sec"><h2>Konto</h2><div class="list"><div class="row" style="cursor:default"><span class="grow"><b>E-Mail</b><span>${esc(S.email || '–')}</span></span></div>${pushRow()}</div><div class="btns" style="margin-top:12px"><button class="btn" data-act="pw-open">Passwort ändern</button><button class="btn dark" data-act="logout">Ausloggen</button></div><button class="btn ghost wide danger" style="margin-top:10px" data-act="del-open">Konto löschen</button><p class="hint" style="margin-top:12px;text-align:center">App-Version ${esc(APP_VERSION)}</p></div>` : ''}`;
 }
@@ -1202,9 +1208,9 @@ function blankForm(u) {
   return { sex: b.sex || '', age: b.by ? String(NOW_Y - b.by) : '', h: b.h ? String(b.h) : '', w: b.w ? String(b.w) : '', bf: b.bf != null && b.bf !== '' ? String(b.bf) : '', waist: b.waist ? String(b.waist) : '', neck: b.neck ? String(b.neck) : '', hip: b.hip ? String(b.hip) : '', dir: b.dir || '' };
 }
 function bodyFields(p, f) {
-  return `<div class="stack"><div><p class="f" style="font-weight:600;font-size:14px;margin-bottom:6px">Dein Körperziel</p><div class="chips">${Object.entries(DIRS).map(([v, l]) => `<button class="chip" data-act="bind" data-p="${p}" data-b="dir" data-v="${v}" aria-pressed="${f.dir === v}">${l}</button>`).join('')}</div><p class="hint" style="margin-top:6px">Bewegt sich dein Gewicht in diese Richtung, steigt dein Level.</p></div><div><p class="f" style="font-weight:600;font-size:14px;margin-bottom:6px">Geschlecht</p><div class="chips">${[['m', 'Männlich'], ['f', 'Weiblich']].map(([v, l]) => `<button class="chip" data-act="bind" data-p="${p}" data-b="sex" data-v="${v}" aria-pressed="${f.sex === v}">${l}</button>`).join('')}</div></div>
+  return `<div class="stack"><div><p class="f" style="font-weight:600;font-size:14px;margin-bottom:6px">Dein Körperziel</p><div class="chips">${Object.entries(DIRS).map(([v, l]) => `<button class="chip" data-act="bind" data-p="${p}" data-b="dir" data-v="${v}" aria-pressed="${f.dir === v}">${l}</button>`).join('')}</div></div><div><p class="f" style="font-weight:600;font-size:14px;margin-bottom:6px">Geschlecht</p><div class="chips">${[['m', 'Männlich'], ['f', 'Weiblich']].map(([v, l]) => `<button class="chip" data-act="bind" data-p="${p}" data-b="sex" data-v="${v}" aria-pressed="${f.sex === v}">${l}</button>`).join('')}</div></div>
     <div class="grid3"><label class="f">Alter<input id="${p}-age" type="number" inputmode="numeric" data-p="${p}" data-b="age" value="${esc(f.age)}" placeholder="J."></label><label class="f">Größe<input id="${p}-h" type="number" inputmode="numeric" data-p="${p}" data-b="h" value="${esc(f.h)}" placeholder="cm"></label><label class="f">Gewicht<input id="${p}-w" type="number" inputmode="decimal" data-p="${p}" data-b="w" value="${esc(f.w)}" placeholder="kg"></label></div>
-    <div class="f"><label for="${p}-bf" style="font-weight:600;font-size:14px">Körperfettanteil in % <span class="hint">optional</span></label><div class="bfrow"><input id="${p}-bf" type="number" inputmode="decimal" data-p="${p}" data-b="bf" value="${esc(f.bf)}" placeholder="z. B. 18"><button class="btn" data-act="bf-guide" data-p="${p}">Beispiele ansehen</button></div><span class="hint">Weißt du nicht? Schau dir die Beispiele an und such dir aus, wo du ungefähr stehst.</span></div>
+    <div class="f"><label for="${p}-bf" style="font-weight:600;font-size:14px">Körperfettanteil in % <span class="hint">optional</span></label><div class="bfrow"><input id="${p}-bf" type="number" inputmode="decimal" data-p="${p}" data-b="bf" value="${esc(f.bf)}" placeholder="z. B. 18"><button class="btn" data-act="bf-guide" data-p="${p}">Beispiele ansehen</button></div></div>
     <details ${f.waist ? 'open' : ''}><summary class="small" style="cursor:pointer;font-weight:600">KFA unbekannt? Mit Maßband genauer schätzen</summary><div class="grid3" style="margin-top:10px"><label class="f">Bauch<input id="${p}-waist" type="number" inputmode="decimal" data-p="${p}" data-b="waist" value="${esc(f.waist)}" placeholder="cm"></label><label class="f">Hals<input id="${p}-neck" type="number" inputmode="decimal" data-p="${p}" data-b="neck" value="${esc(f.neck)}" placeholder="cm"></label><label class="f">Hüfte<input id="${p}-hip" type="number" inputmode="decimal" data-p="${p}" data-b="hip" value="${esc(f.hip)}" placeholder="cm"></label></div><p class="hint" style="margin-top:6px">Bauch auf Nabelhöhe, Hals unter dem Kehlkopf. Hüfte nur für Frauen nötig.</p></details>
     <p class="hint" id="${p}-blive">${bodyLive(f)}</p></div>`;
 }
@@ -1248,7 +1254,7 @@ ${nav()}</div>`;
   const t = obUser(), st = computeStats(t, []);
   return `<div class="ob">${logo}${steps}<div class="reveal-wrap"><p class="mute">Dein Grundlevel</p>${cardHTML(t, st, 'reveal')}<h1>${st.ovr} · ${tierName(st.ovr)}</h1>
     <div class="breakdown"><div class="bar"><span>Körper (KÖR)</span><div><i style="width:${st.kor ?? 40}%"></i></div><b>${st.kor ?? '–'}</b></div></div>
-    <div class="explain" style="text-align:left;width:100%"><p><b>So steigst du ab jetzt:</b> Unter deiner Karte füllt sich ein XP-Balken. 100 XP = 1 Level.</p><p>Jedes Training aus deinem Plan bringt XP, wer alle Trainings einer Woche schafft, füllt den Balken einmal. Extra gibt's fürs Steigern der Gewichte und fürs Körperziel.</p><p>„Keine Lust“ und Tage ohne Eintrag kosten XP. Wer lange dranbleibt, kommt bis 99.</p></div>
+    <dl class="dl" style="text-align:left;width:100%"><dt>Training</dt><dd>füllt deinen XP-Balken</dd><dt>100 XP</dt><dd>= 1 Level</dd><dt>Skippen</dt><dd>kostet XP</dd></dl>
     ${o.err ? `<p class="err" role="alert">${esc(o.err)}</p>` : ''}<div class="btns" style="width:100%"><button class="btn ghost" data-act="ob-back">Werte ändern</button><button class="btn pri" data-act="ob-finish" ${o.busy ? 'disabled' : ''}>Profil erstellen</button></div></div></div>`;
 }
 function obUser() {
@@ -1265,7 +1271,7 @@ function renderSheet() {
   const r = $('#sheetRoot');
   if (!S.sheet) { r.innerHTML = ''; document.body.style.overflow = ''; return; }
   const ae = document.activeElement, id = ae && r.contains(ae) && ae.id, ss = id && ae.selectionStart, se = id && ae.selectionEnd, sc = $('.sheet', r) ? $('.sheet', r).scrollTop : 0;
-  const t = S.sheet.type, body = t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : t === 'bf' ? sheetBf() : sheetLevel();
+  const t = S.sheet.type, body = t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : t === 'bf' ? sheetBf() : t === 'info' ? sheetInfo() : sheetLevel();
   r.innerHTML = `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><div class="grab"></div>${body}</div></div>`;
   document.body.style.overflow = 'hidden';
   $('.sheet', r).scrollTop = sc;
@@ -1291,7 +1297,7 @@ function sheetCheckin() {
   const c = S.ci, cardioFirst = ['run', 'box'].includes(me().goal);
   const cardio = `<div class="box"><b>Cardio <span class="hint">optional</span></b><div class="grid2"><label class="f">Distanz (km)<input id="ci-km" type="number" inputmode="decimal" data-ci="km" value="${esc(c.km)}"></label><label class="f">Dauer (Min.)<input id="ci-min" type="number" inputmode="numeric" data-ci="min" value="${esc(c.min)}"></label></div></div>`;
   return `${sheetHead('Check-in', esc(c.title))}
-    <div class="box chal"><span class="small">Deine Aufgabe heute</span><b>${esc(c.chal)}</b><span class="hint">Mach das Foto jetzt. Datum, Uhrzeit und Aufgabe werden ins Bild gestempelt. Alte Fotos werden markiert.</span>
+    <div class="box chal"><span class="small">Deine Aufgabe heute</span><b>${esc(c.chal)}</b><span class="hint">Datum, Uhrzeit und Aufgabe werden ins Foto gestempelt.</span>
     ${c.photo ? `<div class="preview"><img src="${c.photo}" alt="Dein Beweisfoto"></div>` : ''}
     <label class="btn ${c.photo ? '' : 'pri'} filebtn">${c.photo ? 'Neues Foto' : 'Foto aufnehmen'}<input type="file" accept="image/*" capture="environment" id="ci-photo"></label>
     ${c.photo && !c.verified ? '<p class="err">Das Foto ist älter als 20 Minuten. Es wird als „nicht live“ markiert.</p>' : ''}</div>
@@ -1349,8 +1355,8 @@ function sheetPlan() {
     ${e.type === 'train' ? `<label class="f">Titel<input id="pe-title" type="text" data-pe="title" maxlength="40" value="${esc(e.title)}" placeholder="z. B. Push, Beine, Intervalle"></label>
     <div class="stack"><div class="exhead" aria-hidden="true"><span>Übung</span><span>Sätze</span><span>Wdh.</span><span>kg</span><span></span></div>
     ${e.items.map((it, i) => `<div class="exrow"><input id="pe-n-${i}" type="text" aria-label="Übung" data-pe="n" data-i="${i}" value="${esc(it.n)}" placeholder="Übung"><input id="pe-s-${i}" type="number" inputmode="numeric" aria-label="Sätze" data-pe="s" data-i="${i}" value="${esc(it.s)}"><input id="pe-r-${i}" type="text" aria-label="Wiederholungen" data-pe="r" data-i="${i}" value="${esc(it.r)}"><input id="pe-w-${i}" type="number" inputmode="decimal" aria-label="Gewicht" data-pe="w" data-i="${i}" value="${esc(it.w)}"><button class="icon-x" data-act="pe-del" data-i="${i}" aria-label="Entfernen">×</button></div>`).join('')}
-    <button class="btn" data-act="pe-add">+ Übung</button></div>` : '<p class="hint">Ruhetage zählen nicht gegen dich. Wer trotzdem trainiert, kriegt Bonus.</p>'}
-    ${(() => { const c = S.clip, same = c && c.pid === e.pid && c.d === e.d; return `<div class="box clipbox"><b>Kopieren & Einfügen</b><div class="btns">${e.type === 'train' ? '<button class="btn sm" data-act="pe-copy">Diesen Tag kopieren</button>' : ''}${c && !same ? `<button class="btn sm pri" data-act="pe-paste">Einfügen: ${esc(c.day.title || 'Training')}</button>` : ''}</div><p class="hint">${c ? (same ? `„${esc(c.day.title || 'Training')}“ ist kopiert. Öffne jetzt einen anderen Tag, auch in einem anderen Plan, und tipp auf Einfügen.` : `Kopiert: „${esc(c.day.title || 'Training')}“ von ${esc(c.from)}. Einfügen ersetzt diesen Tag und speichert sofort.`) : 'Kopiere einen Trainingstag und füg ihn an einem anderen Tag ein, so musst du nichts doppelt eintragen.'}</p></div>`; })()}
+    <button class="btn" data-act="pe-add">+ Übung</button></div>` : ''}
+    ${(() => { const c = S.clip, same = c && c.pid === e.pid && c.d === e.d; return `<div class="box clipbox"><b>Kopieren & Einfügen</b><div class="btns">${e.type === 'train' ? '<button class="btn sm" data-act="pe-copy">Diesen Tag kopieren</button>' : ''}${c && !same ? `<button class="btn sm pri" data-act="pe-paste">Einfügen: ${esc(c.day.title || 'Training')}</button>` : ''}</div>${c && same ? `<p class="hint">Kopiert. Öffne einen anderen Tag und tipp auf Einfügen.</p>` : ''}</div>`; })()}
     <button class="btn pri wide" data-act="pe-save">Speichern</button>`;
 }
 function dayFromPe(e) {
@@ -1405,8 +1411,17 @@ function sheetBf() {
   return `${sheetHead('Wo stehst du ungefähr?', 'Tipp auf das Bild, das dir am ähnlichsten ist.')}
     <div class="chips"><button class="chip" data-act="bf-sex" data-v="m" aria-pressed="${sex === 'm'}">Männer</button><button class="chip" data-act="bf-sex" data-v="f" aria-pressed="${sex === 'f'}">Frauen</button></div>
     <div class="bfgrid">${BF_LV[sex].map(([v, r, d], L) => `<button class="bfcard ${cur && Math.abs(cur - v) < 3 ? 'on' : ''}" data-act="bf-pick" data-v="${v}">${torsoSVG(L, sex)}<b>${r}</b><span>${d}</span></button>`).join('')}</div>
-    <p class="hint">Grobe Orientierung mit gezeichneten Beispielen. Genauer geht's mit einer Körperfettwaage, einem Caliper oder der Maßband-Methode unter dem Feld. Die Illustrationen zeigen Bauch und Taille, wo sich Fett zuerst zeigt.</p>
+    <p class="hint">Grobe Orientierung. Genauer: Körperfettwaage oder Maßband.</p>
     <button class="btn wide" data-act="bf-back">Zurück</button>`;
+}
+const INFO = {
+  stats: { t: 'Die Zahlen', rows: [['Trainings', 'Alle Check-ins seit dem Start.'], ['Quote', 'Gemachte von geplanten Trainings. Krank und verletzt zählen nicht mit.'], ['In Folge', 'Trainings am Stück ohne Skip. Ruhetage unterbrechen nicht.'], ['Skips', 'Skips plus Trainingstage ohne Eintrag.']] },
+  plans: { t: 'Pläne', rows: [['Aktiver Plan', 'Zählt für Check-ins, Quote und Level und ist für Freunde sichtbar.'], ['Fest', 'Trainings bleiben an ihren Wochentagen. Ein Skip fällt aus.'], ['Flexibel', 'Ein Skip schiebt den ganzen Plan einen Tag nach hinten.']] }
+};
+const info = k => `<button class="info" data-act="info" data-v="${k}" aria-label="Erklärung">i</button>`;
+function sheetInfo() {
+  const x = INFO[S.sheet.k] || { t: '', rows: [] };
+  return `${sheetHead(x.t)}<dl class="dl">${x.rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 }
 function sheetLevel() {
   const id = S.sheet.id, u = S.users[id], full = canSee(id), st = full ? computeStats(u, S.logs[id] || []) : statsOf(id), own = id === S.uid;
@@ -1417,13 +1432,10 @@ function sheetLevel() {
     ${full && x ? `${xpBar(st)}
     <div class="box"><b>Diese Woche</b>${w.items.length ? w.items.map(it => row(`${WD[wd(it.k)]} · ${esc(it.t)}`, sx(it.xp), it.xp >= 0 ? 'var(--grnt)' : 'var(--redt)')).join('') : '<p class="hint">Noch nichts passiert diese Woche.</p>'}${w.half ? '<p class="hint">Ab Level 80 zählen Plus-XP halb.</p>' : ''}${row('<b>Zusammen</b>', sx(w.xp))}</div>
     ${x.log.length ? `<div><b>Letzte Wochen</b><div class="list" style="margin-top:6px">${x.log.slice(-6).reverse().map(l => `<div class="row" style="cursor:default"><span class="grow"><b>Woche ab ${fmtDate(l.wk)}</b><span>${l.n} von ${l.p} Trainings</span></span><b style="color:${l.xp >= 0 ? 'var(--grnt)' : 'var(--redt)'}">${sx(l.xp)}</b></div>`).join('')}</div></div>` : ''}` : '<p class="hint">Details sehen nur Freunde.</p>'}
-    <div class="stack small">
-    <p><b>100 XP = 1 Level.</b> Gestartet wird mit deinem Grundlevel aus Geschlecht, Alter, Größe, Gewicht und Körperfettanteil. Danach füllt jede Aktion sofort deinen Balken.</p>
-    <div class="box" style="gap:2px;padding:10px 12px">${row(`Training aus deinem Plan`, `+${per} XP`)}${row('Extra-Training an einem Ruhetag', '+10 XP')}${row('Gewicht gesteigert (pro Übung)', '+15 XP')}${row('Gewogen, Richtung Körperziel', '+25 XP')}${row('Skip mit Grund (krank, Arbeit …)', '0 XP')}${row('„Keine Lust“-Skip', '−25 XP')}${row('Trainingstag ohne Eintrag', '−25 XP')}</div>
-    <p>Ein Training bringt 100 XP geteilt durch deine Trainingstage. ${trainDays(activePlan(u)) ? `Bei dir sind das ${per} XP. ` : ''}Wer alle Trainings einer Woche schafft, füllt den Balken also einmal.</p>
-    <p><b>Grenzen pro Woche:</b> höchstens +200 XP (2 Level) und höchstens −100 XP (1 Level). Trainings bringen höchstens 100, Steigerungen höchstens 50, Körperziel höchstens 50. Ab Level 80 zählen Plus-XP halb.</p>
-    <p><b>Die Karte</b> KÖR Körper · PRO Steigerung · DIS Quote (4 Wochen) · STK Streak · GEW Körperziel · AKT Trainings in 4 Wochen.</p>
-    <p class="mute">Bronze unter 50, Silber ab 50, Gold ab 65, In Form ab 75, Ikone ab 85.</p></div>`;
+    <div class="box" style="gap:2px;padding:10px 12px"><b>So gibt's XP</b>${row(`Training aus deinem Plan`, `+${per}`)}${row('Extra-Training am Ruhetag', '+10')}${row('Gewicht gesteigert', '+15')}${row('Gewogen, Richtung Ziel', '+25')}${row('Skip mit Grund', '0')}${row('„Keine Lust“', '−25')}${row('Tag ohne Eintrag', '−25')}</div>
+    <dl class="dl small"><dt>1 Level</dt><dd>100 XP</dd><dt>Pro Woche</dt><dd>höchstens +200 und −100 XP</dd><dt>Ab Level 80</dt><dd>Plus-XP zählen halb</dd><dt>Start</dt><dd>Grundlevel aus deinen Körperdaten</dd></dl>
+    <dl class="dl small"><dt>KÖR</dt><dd>Körper</dd><dt>PRO</dt><dd>Steigerung</dd><dt>DIS</dt><dd>Quote, 4 Wochen</dd><dt>STK</dt><dd>Streak</dd><dt>GEW</dt><dd>Körperziel</dd><dt>AKT</dt><dd>Trainings, 4 Wochen</dd></dl>
+    <p class="hint">Bronze &lt; 50 · Silber 50+ · Gold 65+ · In Form 75+ · Ikone 85+</div>`;
 }
 
 // ---------- events ----------
@@ -1541,6 +1553,7 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (act === 'level-open') return openSheet('level', { id: v });
+  if (act === 'info') return openSheet('info', { k: v });
   if (act === 'push-on') return enablePush();
   if (act === 'push-off') return disablePush();
   if (act === 'push-later') { try { localStorage.setItem('noskip-push-later', '1'); } catch (e) { } S.pushLater = true; return render(); }
