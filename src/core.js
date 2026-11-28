@@ -202,7 +202,7 @@ function weekDelta(u, m, ws, tk, lvl) {
   }
   let d;
   if (!planned) d = done >= 2 ? .5 : 0;
-  else { const rate = Math.min(1, done / planned); d = rate >= 1 ? 1.5 : rate >= .75 ? 1 : rate >= .5 ? 0 : rate > 0 ? -1 : -2; }
+  else { const rate = Math.min(1, done / planned); d = rate >= 1 ? 1 : rate >= .75 ? .5 : rate >= .5 ? 0 : rate > 0 ? -1 : -2; }
   d -= Math.min(4, lazy * 2) + Math.min(2, missed * .5);
   const pb = prs ? .5 : 0, bb = bodyWeek(u, ws);
   d = Math.max(-4, Math.min(2, d + pb + bb));

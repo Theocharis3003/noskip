@@ -725,8 +725,8 @@ function sheetLevel() {
     <div class="stack small">
     <p><b>Start</b> Dein Grundlevel kommt aus Geschlecht, Alter, Größe, Gewicht und Körperfettanteil.</p>
     <p><b>Jede Woche</b> wird montags abgerechnet. Am meisten zählt, wie viele Trainings aus deinem aktiven Plan du gemacht hast:</p>
-    <div class="box" style="gap:2px;padding:10px 12px">${row('Alle geschafft', '+1,5')}${row('Mindestens 75 %', '+1')}${row('Mindestens 50 %', '0')}${row('Weniger als 50 %', '−1')}${row('Keins geschafft', '−2')}${row('Gewichte gesteigert', '+0,5')}${row('Gewicht in Richtung Körperziel', '+0,5')}${row('Je „Keine Lust“-Skip', '−2')}${row('Je unentschuldigter Fehltag', '−0,5')}</div>
-    <p>Pro Woche höchstens +2 und höchstens −4. Ab Level 80 zählen Pluspunkte nur halb. Wer lange konsequent bleibt, kommt bis 99.</p>
+    <div class="box" style="gap:2px;padding:10px 12px">${row('Alle geschafft', '+1')}${row('Mindestens 75 %', '+0,5')}${row('Mindestens 50 %', '0')}${row('Weniger als 50 %', '−1')}${row('Keins geschafft', '−2')}${row('Dazu: Gewichte gesteigert', '+0,5')}${row('Dazu: Gewicht Richtung Körperziel', '+0,5')}${row('Je „Keine Lust“-Skip', '−2')}${row('Je unentschuldigter Fehltag', '−0,5')}${row('<b>Beste mögliche Woche</b>', '+2')}</div>
+    <p>Die +2 gibt's nur, wenn alles stimmt: alle Trainings, gesteigert und Körperziel. Schlechter als −4 wird keine Woche. Ab Level 80 zählen Pluspunkte nur halb. Wer lange konsequent bleibt, kommt bis 99.</p>
     <p><b>Krank oder verletzt</b> zählt nicht gegen dich, bis zu 2 Tage in 4 Wochen. Training an einem Ruhetag gleicht einen Skip in derselben Woche aus.</p>
     <p><b>Gewichte steigern</b> zählt gegenüber deinem besten Satz aus den ersten 2 Wochen einer Übung, damit niemand mit absichtlich wenig Gewicht anfängt.</p>
     <p><b>Die Karte</b> KÖR Körper · PRO Steigerung · DIS Quote (4 Wochen) · STK Streak · GEW Körperziel · AKT Trainings in 4 Wochen.</p>
