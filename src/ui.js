@@ -145,6 +145,7 @@ const hypers = key => Object.values(S.users).filter(x => x.hypes && x.hypes[key]
 const wq = {}; let pending = 0;
 const queued = (key, fn) => { pending++; const p = (wq[key] || Promise.resolve()).then(fn, fn).finally(() => { pending--; }); wq[key] = p.catch(() => {}); return p; };
 const chk = r => { if (r && r.error) throw r.error; return r; };
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 const profRow = u => ({ id: S.uid, username: u.username, name: u.name, bio: u.bio || '', avatar_url: u.avatar || '', avatar_hue: Number(u.avatarHue) || 0, goal: u.goal || 'fit', goal_text: u.goalText || '', stats: u.stats || {}, updated_at: new Date().toISOString() });
 const detRow = u => ({ id: S.uid, body: u.body || {}, lifts: u.lifts || {}, run5k: u.run5k || null, plan: u.plan || {}, plan_name: u.planName || '', hist: u.hist || {}, weights: u.weights || [], ovr_hist: u.ovrHist || [], baseline: u.baseline || {}, created: u.created || today(), updated_at: new Date().toISOString() });
 const logRow = l => ({ user_id: S.uid, date: l.date, status: l.status, title: l.title || '', reason: l.reason || null, note: l.note || '', items: l.items || [], km: l.km ?? null, min: l.min ?? null, photo_path: l.photoPath || null, challenge: l.challenge || null, verified: !!l.verified, prs: l.prs || [], ovr: l.ovr ?? null, ovr_before: l.ovrBefore ?? null });
@@ -834,28 +835,36 @@ document.addEventListener('click', async ev => {
     const d = S.del, pw = ($('#del-pw') || {}).value || '';
     if (!pw) { d.err = 'Passwort fehlt.'; return renderSheet(); }
     d.busy = true; d.err = ''; renderSheet();
-    const r = await sb.auth.signInWithPassword({ email: S.email, password: pw });
-    d.busy = false;
-    if (r.error) { const m = authErr(r.error); d.err = m.startsWith('E-Mail oder Passwort') ? 'Das Passwort stimmt nicht.' : m; return renderSheet(); }
-    d.step = 2; return renderSheet();
+    try {
+      // eigene, frische Verbindung nur fürs Löschen: unabhängig von der Sitzung der App
+      d.c = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'noskip-delete' } });
+      const r = await withTimeout(d.c.auth.signInWithPassword({ email: S.email, password: pw }), 15000);
+      d.busy = false;
+      if (r.error) { const m = authErr(r.error); d.err = m.startsWith('E-Mail oder Passwort') ? 'Das Passwort stimmt nicht.' : m; return renderSheet(); }
+      if (!r.data || !r.data.user || r.data.user.id !== S.uid) { d.err = 'Das passt nicht zu deinem Konto.'; return renderSheet(); }
+      d.step = 2; return renderSheet();
+    } catch (e) { d.busy = false; d.err = 'Keine Antwort vom Server. Prüf dein Internet und versuch es nochmal.'; return renderSheet(); }
   }
   if (act === 'del-do') {
-    const d = S.del; d.busy = true; d.err = ''; renderSheet();
+    const d = S.del, c = d.c, uid = S.uid; d.busy = true; d.err = ''; renderSheet();
     try {
       for (const b of ['proofs', 'avatars']) {
         for (let n = 0; n < 20; n++) {
-          const r = await sb.storage.from(b).list(S.uid, { limit: 100 });
-          const files = (r.data || []).filter(f => f.name && f.id !== null).map(f => `${S.uid}/${f.name}`);
+          const r = await withTimeout(c.storage.from(b).list(uid, { limit: 100 }), 15000);
+          const files = (r.data || []).filter(f => f.name && f.id).map(f => `${uid}/${f.name}`);
           if (!files.length) break;
-          chk(await sb.storage.from(b).remove(files));
+          const rm = await withTimeout(c.storage.from(b).remove(files), 15000);
+          if (rm.error || !(rm.data || []).length) break;
         }
       }
-      chk(await sb.rpc('delete_my_account'));
-      S.del = null; S.sheet = null; renderSheet();
-      await sb.auth.signOut().catch(() => {});
-      S.lg = blankLg(); handleSession(null);
-      toast('Dein Konto wurde gelöscht.');
-    } catch (e) { d.busy = false; d.err = 'Löschen hat nicht geklappt. Versuch es nochmal.'; renderSheet(); }
+      chk(await withTimeout(c.rpc('delete_my_account'), 15000));
+    } catch (e) { d.busy = false; d.err = String(e && e.message) === 'timeout' ? 'Keine Antwort vom Server. Prüf dein Internet und versuch es nochmal.' : 'Löschen hat nicht geklappt. Versuch es nochmal.'; return renderSheet(); }
+    // Konto ist weg: lokale Sitzung sicher entfernen, auch wenn die App-Verbindung hängt
+    S.del = null; S.sheet = null; renderSheet();
+    try { await withTimeout(sb.auth.signOut({ scope: 'local' }), 4000); } catch (e) { }
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith('sb-')) localStorage.removeItem(k); } catch (e) { }
+    S.lg = blankLg(); S.uid = 'deleted'; await handleSession(null);
+    toast('Dein Konto wurde gelöscht.');
     return;
   }
   if (act === 'pw-open') { S.lg2 = { pw: '', pw2: '', err: '' }; return openSheet('pw'); }
