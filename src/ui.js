@@ -210,10 +210,10 @@ async function loadAll() {
   const prevUsers = S.users; S.users = users;
   const ids = [uid, ...friendsOf(uid)];
   S.users = prevUsers;
-  const since = addDays(today(), -70);
+  const since = addDays(today(), -120);
   const [dt, lg, hy] = await Promise.all([
     sb.from('details').select('*').in('id', ids),
-    sb.from('logs').select('*').in('user_id', ids).gte('date', since).order('date', { ascending: false }).limit(2000),
+    sb.from('logs').select('*').in('user_id', ids).gte('date', since).order('date', { ascending: false }).limit(4000),
     sb.from('hypes').select('user_id,owner_id,date,created_at').in('owner_id', ids).gte('date', addDays(today(), -21))
   ]);
   chk(dt); chk(lg); chk(hy);
@@ -298,10 +298,17 @@ let refT;
 function dataChanged() { S.memo = {}; render('data'); if (S.sheet) renderSheet(); clearTimeout(refT); refT = setTimeout(refreshMine, 1500); }
 async function refreshMine() {
   const u = me(); if (!u || !S.loaded || S.logs[S.uid] === undefined) return;
-  const st = computeStats(u, S.logs[S.uid] || []), c = pickStats(st);
-  if (JSON.stringify(c) === JSON.stringify(u.stats)) return;
-  const n = clone(u); n.stats = c; n.ovrHist = pushH(n.ovrHist, today(), c.ovr, 60);
-  try { await store.saveUser(n); } catch (e) { /* silent */ }
+  const logs = S.logs[S.uid] || [], before = computeStats(u, logs).ovr;
+  const st0 = settleRank(u, logs);
+  const n = clone(u);
+  if (st0.changed) { n.hist = n.hist || {}; n.hist.rank = st0.rank; }
+  const st = computeStats(n, logs), c = pickStats(st);
+  if (!st0.changed && JSON.stringify(c) === JSON.stringify(u.stats)) return;
+  n.stats = c; n.ovrHist = pushH(n.ovrHist, today(), c.ovr, 60);
+  try {
+    await store.saveUser(n);
+    if (st0.changed) { const diff = r1(st0.rank.pts - rankOf(u).pts), nw = st0.rank.log.length - rankOf(u).log.length; toast(`Wochenabrechnung${nw > 1 ? ` (${nw} Wochen)` : ''}: ${diff >= 0 ? '+' : ''}${String(diff).replace('.', ',')} · Level ${before} → ${c.ovr}`); }
+  } catch (e) { /* silent */ }
 }
 
 // ---------- views ----------
@@ -330,16 +337,21 @@ function shell() {
       : `<button data-act="go" data-v="${v}" ${S.view === v || (v === 'squad' && S.view === 'user') ? 'aria-current="page"' : ''}>${svg(ic)}${l}${v === 'squad' && reqs ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>`;
 }
 
+function weekLine() {
+  const w = statsOf(S.uid).week; if (!w) return '';
+  const sg = (w.d >= 0 ? '+' : '') + String(w.d).replace('.', ',');
+  return `<p class="mute small">Diese Woche: ${w.done} von ${w.planned} ${w.planned === 1 ? 'Training' : 'Trainings'} · Level-Aussicht ${sg} am Montag</p>`;
+}
 function todayCard() {
   const u = me(), tk = today(), m = logMap(S.uid), l = m[tk], p = planFor(u, tk, m);
   const date = `${WDL[wd(tk)]}, ${fmtDate(tk)}`;
-  if (l && l.status === 'done') return `<section class="today done"><p class="mute">${date} · erledigt</p><h1>${esc(l.title || 'Training')} ist drin.</h1><p>Deine Squad sieht's. ${l.prs && l.prs.length ? `Gesteigert: ${esc(l.prs.map(x => x.n).join(', '))}.` : ''}</p></section>`;
+  if (l && l.status === 'done') return `<section class="today done"><p class="mute">${date} · erledigt</p><h1>${esc(l.title || 'Training')} ist drin.</h1><p>Deine Squad sieht's. ${l.prs && l.prs.length ? `Gesteigert: ${esc(l.prs.map(x => x.n).join(', '))}.` : ''}</p>${weekLine()}</section>`;
   if (l && l.status === 'skip') return `<section class="today skip"><p class="mute">${date} · geskippt</p><h1>Heute geskippt: ${esc(reasonName(l.reason))}</h1><p>Deine Freunde sehen den Grund.${(() => { const ap = activePlan(u); if (!ap || !ap.flex) return ''; const nx = planFor(u, addDays(tk, 1), m); return nx ? ` Dein Plan ist flexibel: Morgen ist ${esc(nx.title || 'Training')} dran.` : ''; })()}</p><div class="btns"><button class="btn" data-act="ci-open">Doch noch trainieren</button><button class="btn" data-act="skip-undo">Skip zurücknehmen</button></div></section>`;
   const ap = activePlan(u);
-  if (!p) return `<section class="today rest"><p class="mute">${date}${ap ? ' · ' + esc(ap.name) : ''}</p><h1>Ruhetag</h1><p>Erholung zählt auch. Wenn du trotzdem gehst, gibt's Bonus für die Quote.</p><div class="btns"><button class="btn" data-act="ci-open">Freies Training eintragen</button>${!ap || !trainDays(ap) ? '<button class="btn" data-act="go" data-v="plan">Plan erstellen</button>' : ''}</div></section>`;
+  if (!p) return `<section class="today rest"><p class="mute">${date}${ap ? ' · ' + esc(ap.name) : ''}</p><h1>Ruhetag</h1><p>Erholung zählt auch. Wenn du trotzdem gehst, gibt's Bonus für die Quote.</p>${weekLine()}<div class="btns"><button class="btn" data-act="ci-open">Freies Training eintragen</button>${!ap || !trainDays(ap) ? '<button class="btn" data-act="go" data-v="plan">Plan erstellen</button>' : ''}</div></section>`;
   return `<section class="today"><p class="mute">${date} · ${ap ? esc(ap.name) : 'steht im Plan'}</p><h1>Heute: ${esc(p.title || 'Training')}</h1>
     ${p.items && p.items.length ? `<ul>${p.items.slice(0, 6).map(i => `<li>${esc(i.n)}</li>`).join('')}</ul>` : ''}
-    <div class="btns"><button class="btn pri" data-act="ci-open">Check-in mit Foto</button><button class="btn" data-act="skip-open">Skippen</button></div></section>`;
+    ${weekLine()}<div class="btns"><button class="btn pri" data-act="ci-open">Check-in mit Foto</button><button class="btn" data-act="skip-open">Skippen</button></div></section>`;
 }
 function ringStatus(id) {
   const u = S.users[id], tk = today();
@@ -545,7 +557,7 @@ ${nav()}</div>`;
   const t = obUser(), st = computeStats(t, []);
   return `<div class="ob">${logo}${steps}<div class="reveal-wrap"><p class="mute">Dein Grundlevel</p>${cardHTML(t, st, 'reveal')}<h1>${st.ovr} · ${tierName(st.ovr)}</h1>
     <div class="breakdown"><div class="bar"><span>Körper (KÖR)</span><div><i style="width:${st.kor ?? 40}%"></i></div><b>${st.kor ?? '–'}</b></div></div>
-    <div class="explain" style="text-align:left;width:100%"><p><b>So steigst du ab jetzt:</b></p><p>Gewichte steigern: Jedes Mal, wenn du bei einer Übung mehr schaffst als beim ersten Mal.</p><p>Durchziehen: Trainings aus deinem aktiven Plan machen, Streak aufbauen.</p><p>Körperziel: Dein Gewicht geht in Richtung „${esc(DIRS[t.body.dir] || 'Gewicht halten')}“.</p><p>Skippen, vor allem ohne Grund, zieht dich runter.</p></div>
+    <div class="explain" style="text-align:left;width:100%"><p><b>So steigst du ab jetzt:</b> Jeden Montag wird deine Woche abgerechnet, bis zu +2 Level pro Woche.</p><p>Am meisten zählt, ob du die Trainings aus deinem aktiven Plan durchziehst. Extra gibt's fürs Steigern der Gewichte und für dein Körperziel.</p><p>Skippen ohne guten Grund zieht dich runter. Wer lange dranbleibt, kommt bis 99.</p></div>
     ${o.err ? `<p class="err" role="alert">${esc(o.err)}</p>` : ''}<div class="btns" style="width:100%"><button class="btn ghost" data-act="ob-back">Werte ändern</button><button class="btn pri" data-act="ob-finish" ${o.busy ? 'disabled' : ''}>Profil erstellen</button></div></div></div>`;
 }
 function obUser() {
@@ -615,6 +627,7 @@ async function saveCheckin() {
       for (const x of it.sets) { const e = bw ? x.r : e1rm(x.w, x.r); if (!best || e > best.e) best = { e: r1(e), w: x.w, r: x.r, d: tk }; }
       const key = exKey(it.n), rec = u.hist.ex[key];
       if (!rec) { if (Object.keys(u.hist.ex).length < 80) u.hist.ex[key] = { n: it.n, f: best, b: best }; }
+      else if (rec.f.d && addDays(rec.f.d, 14) > tk) { if (best.e > Number(rec.f.e)) { rec.f = best; rec.b = best; rec.n = it.n; } }
       else if (best.e > Number(rec.b.e) + .05) { rec.b = best; rec.n = it.n; prs.push({ k: 'ex', n: it.n, w: best.w, r: best.r }); }
     }
     const km = num(c.km), mn = num(c.min);
@@ -626,7 +639,7 @@ async function saveCheckin() {
     u.stats = pickStats(st); u.ovrHist = pushH(u.ovrHist, tk, st.ovr, 60);
     await store.saveLog(log); await store.saveUser(u);
     closeSheet(); S.view = 'feed'; render(); window.scrollTo(0, 0);
-    toast(prs.length ? `Drin! Gesteigert: ${prs.map(p => p.w ? `${p.n} ${fmtKg(p.w)} × ${p.r}` : `${p.n} ${p.r} Wdh.`).join(', ')}.` : st.ovr > before ? `Drin! Level ${before} → ${st.ovr}.` : 'Drin! Deine Squad sieht\'s.');
+    toast(prs.length ? `Drin! Gesteigert: ${prs.map(p => p.w ? `${p.n} ${fmtKg(p.w)} × ${p.r}` : `${p.n} ${p.r} Wdh.`).join(', ')}.` : `Drin! Diese Woche ${st.week.done} von ${st.week.planned}.`);
   } catch (e) { c.busy = false; renderSheet(); toast(errMsg(e)); }
 }
 function sheetSkip() {
@@ -702,18 +715,22 @@ function sheetBf() {
 }
 function sheetLevel() {
   const id = S.sheet.id, u = S.users[id], full = canSee(id), st = full ? computeStats(u, S.logs[id] || []) : statsOf(id), own = id === S.uid;
-  const row = (l, v, col) => `<div class="pr" style="border:0;padding:4px 0"><span>${l}</span><b style="${col ? `color:${col}` : ''}">${v}</b></div>`;
   const sg = x => (x >= 0 ? '+' : '') + String(x).replace('.', ',');
-  return `${sheetHead(`Level ${st.ovr}`, own ? 'So setzt sich dein Level zusammen' : `So setzt sich das Level von ${esc(nameOf(u))} zusammen`)}
-    ${full ? `<div class="box">${row('Grundlevel aus dem Körper', st.base)}${row('Gewichte gesteigert', sg(st.sp), 'var(--grnt)')}${row('Körperziel', sg(st.bp), st.bp >= 0 ? 'var(--grnt)' : 'var(--redt)')}${row('Form der letzten 4 Wochen', sg(st.form), st.form >= 0 ? 'var(--grnt)' : 'var(--redt)')}
-      <p class="small mute">${st.planned ? `${st.done} von ${st.planned} geplanten Trainings gemacht` : 'Noch zu wenig Trainingstage für die Quote'}${st.missed ? `, ${st.missed}× unentschuldigt gefehlt` : ''}${st.lazy ? `, ${st.lazy}× „Keine Lust“` : ''}. ${st.streak} in Folge.${st.bf ? ` KFA ${String(st.bf.v).replace('.', ',')} % aus ${esc(st.bf.src)}.` : ''}</p></div>` : '<p class="hint">Details sehen nur Freunde.</p>'}
+  const row = (l, v, col) => `<div class="pr" style="border:0;padding:4px 0"><span>${l}</span><b style="${col ? `color:${col}` : ''}">${v}</b></div>`;
+  const rk = rankOf(u), w = st.week;
+  return `${sheetHead(`Level ${st.ovr}`, own ? 'So funktioniert dein Level' : `Level von ${esc(nameOf(u))}`)}
+    ${full ? `<div class="box">${row('Grundlevel aus dem Körper', st.base)}${row('Erarbeitet in den Wochen seit dem Start', sg(r1(rk.pts)), rk.pts >= 0 ? 'var(--grnt)' : 'var(--redt)')}</div>
+    ${w ? `<div class="box"><b>Diese Woche bisher</b><p>${w.done} von ${w.planned} geplanten Trainings${w.exc ? `, ${w.exc}× krank/verletzt entschuldigt` : ''}${w.lazy ? `, ${w.lazy}× „Keine Lust“` : ''}${w.missed ? `, ${w.missed}× unentschuldigt` : ''}.${w.prog ? ' Gewichte gesteigert.' : ''}${w.body ? ' Gewicht in Richtung Ziel.' : ''}</p><p><b style="font:800 22px var(--cond)">${sg(w.d)}</b> <span class="mute">wenn die Woche so endet. Abrechnung am Montag.</span></p></div>` : ''}
+    ${rk.log.length ? `<div><b>Letzte Wochen</b><div class="list" style="margin-top:6px">${rk.log.slice(-6).reverse().map(x => `<div class="row" style="cursor:default"><span class="grow"><b>Woche ab ${fmtDate(x.wk)}</b><span>${x.n} von ${x.p} Trainings${x.e ? `, ${x.e}× entschuldigt` : ''}</span></span><b style="color:${x.d >= 0 ? 'var(--grnt)' : 'var(--redt)'}">${sg(x.d)}</b></div>`).join('')}</div></div>` : ''}` : '<p class="hint">Details sehen nur Freunde.</p>'}
     <div class="stack small">
-    <p><b>Grundlevel</b> Aus Geschlecht, Alter, Größe, Gewicht und Körperfettanteil (KÖR). Mit KFA unterscheiden wir Muskeln von Fett: 130 kg Muskeln schlagen 130 kg Fett deutlich. Ohne KFA schätzen wir ihn aus dem BMI, das ist ungenauer.</p>
-    <p><b>Gewichte steigern (bis +15)</b> Für jede Übung merken wir uns deinen ersten Satz. Schaffst du mehr Gewicht oder mehr Wiederholungen, steigt dein Level. Egal welche Übung, Schrägbank von 24 auf 26 kg zählt genauso.</p>
-    <p><b>Körperziel (−5 bis +8)</b> Abnehmen, Zunehmen oder Halten. Bewegt sich dein Gewicht in die richtige Richtung, gibt's Punkte, in die falsche Abzug.</p>
-    <p><b>Form (−12 bis +10)</b> Quote deines aktiven Plans der letzten 4 Wochen, plus Streak-Bonus, minus unentschuldigte Fehltage und „Keine Lust“-Skips.</p>
-    <p><b>Die Karte</b> KÖR Körper · PRO Steigerung · DIS Quote · STK Streak · GEW Körperziel · AKT Trainings in 4 Wochen.</p>
-    <p class="mute">Bronze unter 50, Silber ab 50, Gold ab 65, In Form ab 75, Ikone ab 85. Maximum 99.</p></div>`;
+    <p><b>Start</b> Dein Grundlevel kommt aus Geschlecht, Alter, Größe, Gewicht und Körperfettanteil.</p>
+    <p><b>Jede Woche</b> wird montags abgerechnet. Am meisten zählt, wie viele Trainings aus deinem aktiven Plan du gemacht hast:</p>
+    <div class="box" style="gap:2px;padding:10px 12px">${row('Alle geschafft', '+1,5')}${row('Mindestens 75 %', '+1')}${row('Mindestens 50 %', '0')}${row('Weniger als 50 %', '−1')}${row('Keins geschafft', '−2')}${row('Gewichte gesteigert', '+0,5')}${row('Gewicht in Richtung Körperziel', '+0,5')}${row('Je „Keine Lust“-Skip', '−2')}${row('Je unentschuldigter Fehltag', '−0,5')}</div>
+    <p>Pro Woche höchstens +2 und höchstens −4. Ab Level 80 zählen Pluspunkte nur halb. Wer lange konsequent bleibt, kommt bis 99.</p>
+    <p><b>Krank oder verletzt</b> zählt nicht gegen dich, bis zu 2 Tage in 4 Wochen. Training an einem Ruhetag gleicht einen Skip in derselben Woche aus.</p>
+    <p><b>Gewichte steigern</b> zählt gegenüber deinem besten Satz aus den ersten 2 Wochen einer Übung, damit niemand mit absichtlich wenig Gewicht anfängt.</p>
+    <p><b>Die Karte</b> KÖR Körper · PRO Steigerung · DIS Quote (4 Wochen) · STK Streak · GEW Körperziel · AKT Trainings in 4 Wochen.</p>
+    <p class="mute">Bronze unter 50, Silber ab 50, Gold ab 65, In Form ab 75, Ikone ab 85.</p></div>`;
 }
 
 // ---------- events ----------
