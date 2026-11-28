@@ -280,3 +280,17 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .bfcard.on{border:2px solid var(--red)}
 .bfcard:hover{background:var(--sur)}
 .upd{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:40;width:min(540px,calc(100% - 20px));display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px 10px 16px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+/* XP */
+.cardcol{display:grid;gap:10px;justify-items:center}
+.xp{width:100%;max-width:240px;display:grid;gap:4px}
+.xp-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+.xp-top b{font:800 18px/1 var(--cond)}
+.xp-top span{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.xp-bar{height:12px;border-radius:6px;background:var(--sur2);overflow:hidden}
+.xp-bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--red),#ff7a45);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.xp-sub{font-size:13px;color:var(--mute)}
+.xp.sm{max-width:none}
+.today .xp-top span{color:inherit;opacity:.75}
+.today .xp-bar{background:color-mix(in srgb,currentColor 18%,transparent)}
+.today.done .xp-bar i,.today.rest .xp-bar i,.today.skip .xp-bar i{background:#fff}
+@media(prefers-reduced-motion:reduce){.xp-bar i{transition:none}}

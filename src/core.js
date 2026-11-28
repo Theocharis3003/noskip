@@ -176,64 +176,64 @@ function discipline(u, logs, tk) {
   form += Math.min(3, streak * .25);
   return { planned, done, lazy, missed, skips, rate, streak, form: clamp(form, -12, 10) };
 }
-// ---------- Rank: Grundlevel + jede Woche angesparte Punkte ----------
+// ---------- XP: 100 XP = 1 Level, sofort pro Aktion ----------
 const monday = k => addDays(k, -(wd(k) - 1));
-const baseOf = u => 10 + .6 * (physical(u).kor ?? 40);
-const EXCUSED = r => r === 'sick' || r === 'injured';
-function bodyWeek(u, ws) {
-  const b = u.body || {}, W = (u.weights || []).filter(x => x && x.d && Number(x.w) > 0).sort((a, c) => a.d < c.d ? -1 : 1);
-  const we = addDays(ws, 7), inW = W.filter(x => x.d >= ws && x.d < we), before = W.filter(x => x.d < ws);
-  if (!inW.length || !before.length) return 0;
-  const w1 = Number(before[before.length - 1].w), w2 = Number(inW[inW.length - 1].w), ch = w2 - w1;
-  if (b.dir === 'lose') return ch < 0 ? .5 : 0;
-  if (b.dir === 'gain') return ch > 0 ? .5 : 0;
-  return Math.abs(ch) / w1 <= .01 ? .5 : 0;
-}
-function weekDelta(u, m, ws, tk, lvl) {
-  let planned = 0, done = 0, exc = 0, lazy = 0, missed = 0, prs = 0;
-  const created = u.created || ws;
-  let allow = 2; for (let i = 1; i <= 21; i++) { const l = m[addDays(ws, -i)]; if (l && l.status === 'skip' && EXCUSED(l.reason)) allow--; }
+const baseOf = u => Math.round(10 + .6 * (physical(u).kor ?? 40));
+const XP = { extra: 10, pr: 15, prMax: 50, body: 25, bodyMax: 50, lazy: 25, miss: 25, trainMax: 100, gainMax: 200, lossMax: 100 };
+const perTraining = pl => Math.round(100 / Math.max(1, trainDays(pl) || 4));
+function weekXP(u, m, ws, tk, lvlStart) {
+  const created = u.created || ws, items = [];
+  let train = 0, prs = 0, body = 0, pen = 0, planned = 0, done = 0;
   for (let i = 0; i < 7; i++) {
     const k = addDays(ws, i); if (k < created || k > tk) continue;
     const st = dayStatus(u, m, k, tk), p = planFor(u, k, m);
-    if (st === 'done') { done++; if (p) planned++; if (m[k].prs && m[k].prs.length) prs++; }
-    else if (st === 'skip') { const r = m[k].reason; if (EXCUSED(r) && allow > 0) { exc++; allow--; } else { if (p) planned++; if (r === 'lazy') lazy++; } }
-    else if (st === 'miss') { planned++; missed++; }
+    if (st === 'done') {
+      done++; if (p) planned++;
+      const g = p ? perTraining(planOn(u, k)) : XP.extra; train += g;
+      items.push({ k, t: p ? (m[k].title || p.title || 'Training') : 'Extra-Training', xp: g });
+      const n = (m[k].prs || []).length; if (n) { prs += n * XP.pr; items.push({ k, t: n === 1 ? 'Gewicht gesteigert' : `${n} Übungen gesteigert`, xp: n * XP.pr }); }
+    } else if (st === 'skip') { if (p) planned++; if (m[k].reason === 'lazy') { pen += XP.lazy; items.push({ k, t: '„Keine Lust“-Skip', xp: -XP.lazy }); } }
+    else if (st === 'miss') { planned++; pen += XP.miss; items.push({ k, t: 'Kein Eintrag', xp: -XP.miss }); }
   }
-  let d;
-  if (!planned) d = done >= 2 ? .5 : 0;
-  else { const rate = Math.min(1, done / planned); d = rate >= 1 ? 1 : rate >= .75 ? .5 : rate >= .5 ? 0 : rate > 0 ? -1 : -2; }
-  d -= Math.min(4, lazy * 2) + Math.min(2, missed * .5);
-  const pb = prs ? .5 : 0, bb = bodyWeek(u, ws);
-  d = Math.max(-4, Math.min(2, d + pb + bb));
-  if (d > 0 && lvl >= 80) d /= 2;
-  return { d: r1(d), planned, done, exc, lazy, missed, prog: !!pb, body: !!bb };
+  const dir = (u.body || {}).dir, W = (u.weights || []).filter(x => x && x.d && Number(x.w) > 0).sort((a, c) => a.d < c.d ? -1 : 1);
+  for (let i = 1; i < W.length; i++) {
+    const x = W[i]; if (x.d < ws || x.d >= addDays(ws, 7) || x.d > tk) continue;
+    const ch = Number(x.w) - Number(W[i - 1].w);
+    const ok = dir === 'lose' ? ch < 0 : dir === 'gain' ? ch > 0 : Math.abs(ch) / Number(W[i - 1].w) <= .01;
+    if (ok) { body += XP.body; items.push({ k: x.d, t: 'Gewicht Richtung Ziel', xp: XP.body }); }
+  }
+  let gain = Math.min(XP.trainMax, train) + Math.min(XP.prMax, prs) + Math.min(XP.bodyMax, body);
+  const half = lvlStart >= 80; if (half) gain = gain / 2;
+  const loss = Math.min(XP.lossMax, pen);
+  return { xp: Math.round(gain - loss), gain: Math.round(gain), loss, half, items, planned, done };
 }
-function rankOf(u) { const r = (u.hist && u.hist.rank) || {}; return { pts: Number(r.pts) || 0, wk: r.wk || null, log: Array.isArray(r.log) ? r.log.slice() : [] }; }
-function settleRank(u, logs, tk = today()) {
+function xpOf(u) { const r = (u.hist && u.hist.xp) || {}; return { t: Number(r.t) || 0, wk: r.wk || null, log: Array.isArray(r.log) ? r.log.slice() : [] }; }
+function settleXP(u, logs, tk = today()) {
   const m = {}; for (const l of logs || []) m[l.date] = l;
-  const r = rankOf(u), thisMon = monday(tk), base = baseOf(u);
+  const r = xpOf(u), thisMon = monday(tk), base = baseOf(u);
   let ws = r.wk ? addDays(r.wk, 7) : monday(u.created || tk);
   const minWs = addDays(thisMon, -7 * 15); if (ws < minWs) ws = minWs;
   let changed = false;
   while (ws < thisMon) {
-    const w = weekDelta(u, m, ws, tk, base + r.pts);
-    r.pts = r1(clamp(r.pts + w.d, -60, 90)); r.log.push({ wk: ws, d: w.d, p: w.planned, n: w.done, e: w.exc });
+    const w = weekXP(u, m, ws, tk, base + Math.floor(r.t / 100));
+    r.t = clamp(r.t + w.xp, -6000, 9000); r.log.push({ wk: ws, xp: w.xp, p: w.planned, n: w.done });
     r.wk = ws; ws = addDays(ws, 7); changed = true;
   }
   r.log = r.log.slice(-26);
-  return { rank: r, changed };
+  return { xp: r, changed };
 }
 function computeStats(u, logs, tk = today()) {
   const ph = physical(u), d = discipline(u, logs, tk);
-  const base = 10 + .6 * (ph.kor ?? 40), sp = strengthPts(u), bp = bodyPts(u), rk = rankOf(u);
+  const base = baseOf(u), sp = strengthPts(u), bp = bodyPts(u), xr = xpOf(u);
   const m = {}; for (const l of logs || []) m[l.date] = l;
   const R = x => x == null ? null : clamp(Math.round(x), 1, 99);
-  const ovr = R(base + rk.pts);
+  const week = weekXP(u, m, monday(tk), tk, base + Math.floor(xr.t / 100));
+  const total = xr.t + week.xp, lv = base + Math.floor(total / 100);
+  const ovr = clamp(lv, 1, 99), into = ovr >= 99 ? 100 : ovr <= 1 ? 0 : total - Math.floor(total / 100) * 100;
   const from = addDays(tk, -27);
   const prs28 = (logs || []).filter(l => l.date >= from).reduce((a, l) => a + ((l.prs && l.prs.length) || 0), 0);
   return {
-    ovr, base: Math.round(base), pts: rk.pts, week: weekDelta(u, m, monday(tk), tk, base + rk.pts), form: r1(d.form), sp: r1(sp), bp: r1(bp),
+    ovr, base, xp: { total, into, week, banked: xr.t, log: xr.log },
     kor: R(ph.kor), pro: R(35 + sp / 15 * 64), dis: d.rate == null ? 50 : R(d.rate * 92), stk: R(20 + d.streak * 4), gew: R(50 + bp * 6), akt: R(20 + d.done * 5),
     streak: d.streak, rate: d.rate, planned: d.planned, done: d.done, missed: d.missed, lazy: d.lazy, skips: d.skips, prs28,
     bf: ph.bf, ffmi: ph.ffmi
@@ -241,4 +241,4 @@ function computeStats(u, logs, tk = today()) {
 }
 
 
-if (typeof module !== 'undefined') module.exports = { settleRank, weekDelta, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
+if (typeof module !== 'undefined') module.exports = { settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };

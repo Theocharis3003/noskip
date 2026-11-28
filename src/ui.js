@@ -298,17 +298,25 @@ let refT;
 function dataChanged() { S.memo = {}; render('data'); if (S.sheet) renderSheet(); clearTimeout(refT); refT = setTimeout(refreshMine, 1500); }
 async function refreshMine() {
   const u = me(); if (!u || !S.loaded || S.logs[S.uid] === undefined) return;
-  const logs = S.logs[S.uid] || [], before = computeStats(u, logs).ovr;
-  const st0 = settleRank(u, logs);
+  const logs = S.logs[S.uid] || [];
+  const st0 = settleXP(u, logs);
   const n = clone(u);
-  if (st0.changed) { n.hist = n.hist || {}; n.hist.rank = st0.rank; }
+  if (st0.changed) { n.hist = n.hist || {}; n.hist.xp = st0.xp; }
   const st = computeStats(n, logs), c = pickStats(st);
   if (!st0.changed && JSON.stringify(c) === JSON.stringify(u.stats)) return;
   n.stats = c; n.ovrHist = pushH(n.ovrHist, today(), c.ovr, 60);
-  try {
-    await store.saveUser(n);
-    if (st0.changed) { const diff = r1(st0.rank.pts - rankOf(u).pts), nw = st0.rank.log.length - rankOf(u).log.length; toast(`Wochenabrechnung${nw > 1 ? ` (${nw} Wochen)` : ''}: ${diff >= 0 ? '+' : ''}${String(diff).replace('.', ',')} · Level ${before} → ${c.ovr}`); }
-  } catch (e) { /* silent */ }
+  try { await store.saveUser(n); } catch (e) { /* silent */ }
+}
+// XP-Änderung nach einer Aktion anzeigen
+function xpToast(before, after, prefix) {
+  const d = after.xp.total - before.xp.total, sg = (d >= 0 ? '+' : '−') + Math.abs(d) + ' XP';
+  if (after.ovr > before.ovr) return toast(`${prefix ? prefix + ' ' : ''}${sg} · Level up! Du bist jetzt Level ${after.ovr}.`);
+  if (after.ovr < before.ovr) return toast(`${prefix ? prefix + ' ' : ''}${sg} · Level runter auf ${after.ovr}.`);
+  toast(`${prefix ? prefix + ' ' : ''}${d ? sg + ' · ' : ''}noch ${100 - after.xp.into} XP bis Level ${after.ovr + 1}.`);
+}
+function xpBar(st, small) {
+  const x = st.xp; if (!x) return '';
+  return `<div class="xp ${small ? 'sm' : ''}" role="img" aria-label="Level ${st.ovr}, ${x.into} von 100 XP"><div class="xp-top"><b>Level ${st.ovr}</b><span>${x.into} / 100 XP</span></div><div class="xp-bar"><i style="width:${x.into}%"></i></div>${small ? '' : `<span class="xp-sub">${st.ovr >= 99 ? 'Maximum erreicht.' : `Noch ${100 - x.into} XP bis Level ${st.ovr + 1}`}</span>`}</div>`;
 }
 
 // ---------- views ----------
@@ -338,9 +346,8 @@ function shell() {
 }
 
 function weekLine() {
-  const w = statsOf(S.uid).week; if (!w) return '';
-  const sg = (w.d >= 0 ? '+' : '') + String(w.d).replace('.', ',');
-  return `<p class="mute small">Diese Woche: ${w.done} von ${w.planned} ${w.planned === 1 ? 'Training' : 'Trainings'} · Level-Aussicht ${sg} am Montag</p>`;
+  const st = statsOf(S.uid), w = st.xp && st.xp.week; if (!w) return '';
+  return `${xpBar(st, true)}<p class="mute small">Diese Woche: ${w.done} von ${w.planned} ${w.planned === 1 ? 'Training' : 'Trainings'} · ${w.xp >= 0 ? '+' : '−'}${Math.abs(w.xp)} XP</p>`;
 }
 function todayCard() {
   const u = me(), tk = today(), m = logMap(S.uid), l = m[tk], p = planFor(u, tk, m);
@@ -485,7 +492,7 @@ function viewProfile(id) {
   const fs = following(me()).includes(id), fm = following(u).includes(S.uid);
   const rel = own ? '' : isFriend(S.uid, id) ? `<button class="btn sm ghost" data-act="unfollow" data-v="${esc(id)}">Freund entfernen</button>` : fs ? `<button class="btn sm ghost" data-act="unfollow" data-v="${esc(id)}">Angefragt</button>` : `<button class="btn sm pri" data-act="follow" data-v="${esc(id)}">${fm ? 'Annehmen' : 'Adden'}</button>`;
   const head = `${own ? '' : `<div class="pad"><button class="back" data-act="back">${svg('left')}<span>Zurück</span></button></div>`}
-    <section class="phead">${cardHTML(u, st)}<div class="pinfo"><h1>${esc(nameOf(u))}</h1><p class="mute">@${esc(u.username)}${u.demo ? ' · Beispiel' : ''}</p>${u.bio ? `<p>${esc(u.bio)}</p>` : ''}
+    <section class="phead"><div class="cardcol">${cardHTML(u, st)}${vis ? xpBar(st) : ''}</div><div class="pinfo"><h1>${esc(nameOf(u))}</h1><p class="mute">@${esc(u.username)}${u.demo ? ' · Beispiel' : ''}</p>${u.bio ? `<p>${esc(u.bio)}</p>` : ''}
       <div class="facts"><span class="tag">${esc(u.goal === 'other' && u.goalText ? u.goalText : (GOALS[u.goal] || GOALS.fit).n)}</span>${vis && age ? `<span class="tag">${age} J.</span>` : ''}${vis && b.h ? `<span class="tag">${esc(b.h)} cm</span>` : ''}${vis && b.w ? `<span class="tag">${fmtKg(Number(b.w))}</span>` : ''}${vis && bf ? `<span class="tag">KFA ${bf.est ? '~' : ''}${String(bf.v).replace('.', ',')} %</span>` : ''}${vis && b.dir ? `<span class="tag">Ziel: ${esc(DIRS[b.dir] || '')}</span>` : ''}<span class="tag">${tierName(st.ovr)}</span></div>
       <div class="btns">${own ? '<button class="btn sm" data-act="prof-open">Profil bearbeiten</button><button class="btn sm" data-act="body-open">Körper & Ziel</button>' : rel}<button class="btn sm ghost" data-act="level-open" data-v="${esc(id)}">Wie zählt das Level?</button></div></div></section>`;
   if (!vis) return head + `<div class="empty" style="margin-top:16px"><h3>Nur für Freunde</h3><p class="mute">Wenn ihr euch gegenseitig addet, siehst du Plan, Gewichte, Skips und Fortschritt.</p></div>`;
@@ -557,7 +564,7 @@ ${nav()}</div>`;
   const t = obUser(), st = computeStats(t, []);
   return `<div class="ob">${logo}${steps}<div class="reveal-wrap"><p class="mute">Dein Grundlevel</p>${cardHTML(t, st, 'reveal')}<h1>${st.ovr} · ${tierName(st.ovr)}</h1>
     <div class="breakdown"><div class="bar"><span>Körper (KÖR)</span><div><i style="width:${st.kor ?? 40}%"></i></div><b>${st.kor ?? '–'}</b></div></div>
-    <div class="explain" style="text-align:left;width:100%"><p><b>So steigst du ab jetzt:</b> Jeden Montag wird deine Woche abgerechnet, bis zu +2 Level pro Woche.</p><p>Am meisten zählt, ob du die Trainings aus deinem aktiven Plan durchziehst. Extra gibt's fürs Steigern der Gewichte und für dein Körperziel.</p><p>Skippen ohne guten Grund zieht dich runter. Wer lange dranbleibt, kommt bis 99.</p></div>
+    <div class="explain" style="text-align:left;width:100%"><p><b>So steigst du ab jetzt:</b> Unter deiner Karte füllt sich ein XP-Balken. 100 XP = 1 Level.</p><p>Jedes Training aus deinem Plan bringt XP, wer alle Trainings einer Woche schafft, füllt den Balken einmal. Extra gibt's fürs Steigern der Gewichte und fürs Körperziel.</p><p>„Keine Lust“ und Tage ohne Eintrag kosten XP. Wer lange dranbleibt, kommt bis 99.</p></div>
     ${o.err ? `<p class="err" role="alert">${esc(o.err)}</p>` : ''}<div class="btns" style="width:100%"><button class="btn ghost" data-act="ob-back">Werte ändern</button><button class="btn pri" data-act="ob-finish" ${o.busy ? 'disabled' : ''}>Profil erstellen</button></div></div></div>`;
 }
 function obUser() {
@@ -631,7 +638,7 @@ async function saveCheckin() {
       else if (best.e > Number(rec.b.e) + .05) { rec.b = best; rec.n = it.n; prs.push({ k: 'ex', n: it.n, w: best.w, r: best.r }); }
     }
     const km = num(c.km), mn = num(c.min);
-    const before = statsOf(S.uid).ovr;
+    const beforeSt = computeStats(me(), S.logs[S.uid] || []), before = beforeSt.ovr;
     const log = { date: tk, status: 'done', title: c.title.slice(0, 40), items, note: c.note.trim().slice(0, 280), photo: c.photo, photoPath, challenge: c.chal, verified: c.verified, ts: Date.now(), prs };
     if (km > 0) log.km = km; if (mn > 0) log.min = mn;
     const st = computeStats(u, [log, ...(S.logs[S.uid] || []).filter(l => l.date !== tk)]);
@@ -639,14 +646,14 @@ async function saveCheckin() {
     u.stats = pickStats(st); u.ovrHist = pushH(u.ovrHist, tk, st.ovr, 60);
     await store.saveLog(log); await store.saveUser(u);
     closeSheet(); S.view = 'feed'; render(); window.scrollTo(0, 0);
-    toast(prs.length ? `Drin! Gesteigert: ${prs.map(p => p.w ? `${p.n} ${fmtKg(p.w)} × ${p.r}` : `${p.n} ${p.r} Wdh.`).join(', ')}.` : `Drin! Diese Woche ${st.week.done} von ${st.week.planned}.`);
+    xpToast(beforeSt, computeStats(u, [log, ...(S.logs[S.uid] || []).filter(l => l.date !== tk)]), prs.length ? `Drin! ${prs.length === 1 ? prs[0].n + ' gesteigert.' : prs.length + ' Übungen gesteigert.'}` : 'Drin!');
   } catch (e) { c.busy = false; renderSheet(); toast(errMsg(e)); }
 }
 function sheetSkip() {
   const s = S.sheet;
   return `${sheetHead('Heute skippen?', 'Deine Freunde sehen, dass du skippst und warum.')}
     <div class="chips">${REASONS.map(([k, l]) => `<button class="chip" data-act="skip-reason" data-v="${k}" aria-pressed="${s.reason === k}">${l}</button>`).join('')}</div>
-    ${s.reason === 'lazy' ? '<p class="err">Ehrlich, aber „Keine Lust“ kostet extra Level.</p>' : ''}
+    ${s.reason === 'lazy' ? '<p class="err">Ehrlich, aber „Keine Lust“ kostet 25 XP.</p>' : s.reason ? '<p class="hint">Skip mit Grund kostet keine XP, du bekommst nur keine fürs Training.</p>' : ''}
     ${(() => { const ap = activePlan(me()), p = planFor(me(), today(), logMap(S.uid)); return ap && ap.flex && p ? `<p class="box" style="padding:10px 12px">Dein Plan ist flexibel: ${esc(p.title || 'Das Training')} rutscht auf morgen, der Rest der Woche einen Tag nach hinten.</p>` : ap ? `<p class="hint">Dein Plan ist fest: ${esc((p && p.title) || 'Das Training')} fällt heute aus, morgen geht's normal weiter.</p>` : ''; })()}
     <label class="f">Kurz erklären <span class="hint">optional</span><textarea id="skip-note" maxlength="200" placeholder="z. B. Fieber seit gestern">${esc(s.note || '')}</textarea></label>
     <div class="btns"><button class="btn" data-act="close">Doch nicht</button><button class="btn pri" data-act="skip-save" ${s.reason ? '' : 'disabled'}>Skip posten</button></div>`;
@@ -715,20 +722,18 @@ function sheetBf() {
 }
 function sheetLevel() {
   const id = S.sheet.id, u = S.users[id], full = canSee(id), st = full ? computeStats(u, S.logs[id] || []) : statsOf(id), own = id === S.uid;
-  const sg = x => (x >= 0 ? '+' : '') + String(x).replace('.', ',');
+  const sx = x => (x >= 0 ? '+' : '−') + Math.abs(x) + ' XP';
   const row = (l, v, col) => `<div class="pr" style="border:0;padding:4px 0"><span>${l}</span><b style="${col ? `color:${col}` : ''}">${v}</b></div>`;
-  const rk = rankOf(u), w = st.week;
+  const x = st.xp, w = x && x.week, per = perTraining(activePlan(u));
   return `${sheetHead(`Level ${st.ovr}`, own ? 'So funktioniert dein Level' : `Level von ${esc(nameOf(u))}`)}
-    ${full ? `<div class="box">${row('Grundlevel aus dem Körper', st.base)}${row('Erarbeitet in den Wochen seit dem Start', sg(r1(rk.pts)), rk.pts >= 0 ? 'var(--grnt)' : 'var(--redt)')}</div>
-    ${w ? `<div class="box"><b>Diese Woche bisher</b><p>${w.done} von ${w.planned} geplanten Trainings${w.exc ? `, ${w.exc}× krank/verletzt entschuldigt` : ''}${w.lazy ? `, ${w.lazy}× „Keine Lust“` : ''}${w.missed ? `, ${w.missed}× unentschuldigt` : ''}.${w.prog ? ' Gewichte gesteigert.' : ''}${w.body ? ' Gewicht in Richtung Ziel.' : ''}</p><p><b style="font:800 22px var(--cond)">${sg(w.d)}</b> <span class="mute">wenn die Woche so endet. Abrechnung am Montag.</span></p></div>` : ''}
-    ${rk.log.length ? `<div><b>Letzte Wochen</b><div class="list" style="margin-top:6px">${rk.log.slice(-6).reverse().map(x => `<div class="row" style="cursor:default"><span class="grow"><b>Woche ab ${fmtDate(x.wk)}</b><span>${x.n} von ${x.p} Trainings${x.e ? `, ${x.e}× entschuldigt` : ''}</span></span><b style="color:${x.d >= 0 ? 'var(--grnt)' : 'var(--redt)'}">${sg(x.d)}</b></div>`).join('')}</div></div>` : ''}` : '<p class="hint">Details sehen nur Freunde.</p>'}
+    ${full && x ? `${xpBar(st)}
+    <div class="box"><b>Diese Woche</b>${w.items.length ? w.items.map(it => row(`${WD[wd(it.k)]} · ${esc(it.t)}`, sx(it.xp), it.xp >= 0 ? 'var(--grnt)' : 'var(--redt)')).join('') : '<p class="hint">Noch nichts passiert diese Woche.</p>'}${w.half ? '<p class="hint">Ab Level 80 zählen Plus-XP halb.</p>' : ''}${row('<b>Zusammen</b>', sx(w.xp))}</div>
+    ${x.log.length ? `<div><b>Letzte Wochen</b><div class="list" style="margin-top:6px">${x.log.slice(-6).reverse().map(l => `<div class="row" style="cursor:default"><span class="grow"><b>Woche ab ${fmtDate(l.wk)}</b><span>${l.n} von ${l.p} Trainings</span></span><b style="color:${l.xp >= 0 ? 'var(--grnt)' : 'var(--redt)'}">${sx(l.xp)}</b></div>`).join('')}</div></div>` : ''}` : '<p class="hint">Details sehen nur Freunde.</p>'}
     <div class="stack small">
-    <p><b>Start</b> Dein Grundlevel kommt aus Geschlecht, Alter, Größe, Gewicht und Körperfettanteil.</p>
-    <p><b>Jede Woche</b> wird montags abgerechnet. Am meisten zählt, wie viele Trainings aus deinem aktiven Plan du gemacht hast:</p>
-    <div class="box" style="gap:2px;padding:10px 12px">${row('Alle geschafft', '+1')}${row('Mindestens 75 %', '+0,5')}${row('Mindestens 50 %', '0')}${row('Weniger als 50 %', '−1')}${row('Keins geschafft', '−2')}${row('Dazu: Gewichte gesteigert', '+0,5')}${row('Dazu: Gewicht Richtung Körperziel', '+0,5')}${row('Je „Keine Lust“-Skip', '−2')}${row('Je unentschuldigter Fehltag', '−0,5')}${row('<b>Beste mögliche Woche</b>', '+2')}</div>
-    <p>Die +2 gibt's nur, wenn alles stimmt: alle Trainings, gesteigert und Körperziel. Schlechter als −4 wird keine Woche. Ab Level 80 zählen Pluspunkte nur halb. Wer lange konsequent bleibt, kommt bis 99.</p>
-    <p><b>Krank oder verletzt</b> zählt nicht gegen dich, bis zu 2 Tage in 4 Wochen. Training an einem Ruhetag gleicht einen Skip in derselben Woche aus.</p>
-    <p><b>Gewichte steigern</b> zählt gegenüber deinem besten Satz aus den ersten 2 Wochen einer Übung, damit niemand mit absichtlich wenig Gewicht anfängt.</p>
+    <p><b>100 XP = 1 Level.</b> Gestartet wird mit deinem Grundlevel aus Geschlecht, Alter, Größe, Gewicht und Körperfettanteil. Danach füllt jede Aktion sofort deinen Balken.</p>
+    <div class="box" style="gap:2px;padding:10px 12px">${row(`Training aus deinem Plan`, `+${per} XP`)}${row('Extra-Training an einem Ruhetag', '+10 XP')}${row('Gewicht gesteigert (pro Übung)', '+15 XP')}${row('Gewogen, Richtung Körperziel', '+25 XP')}${row('Skip mit Grund (krank, Arbeit …)', '0 XP')}${row('„Keine Lust“-Skip', '−25 XP')}${row('Trainingstag ohne Eintrag', '−25 XP')}</div>
+    <p>Ein Training bringt 100 XP geteilt durch deine Trainingstage. ${trainDays(activePlan(u)) ? `Bei dir sind das ${per} XP. ` : ''}Wer alle Trainings einer Woche schafft, füllt den Balken also einmal.</p>
+    <p><b>Grenzen pro Woche:</b> höchstens +200 XP (2 Level) und höchstens −100 XP (1 Level). Trainings bringen höchstens 100, Steigerungen höchstens 50, Körperziel höchstens 50. Ab Level 80 zählen Plus-XP halb.</p>
     <p><b>Die Karte</b> KÖR Körper · PRO Steigerung · DIS Quote (4 Wochen) · STK Streak · GEW Körperziel · AKT Trainings in 4 Wochen.</p>
     <p class="mute">Bronze unter 50, Silber ab 50, Gold ab 65, In Form ab 75, Ikone ab 85.</p></div>`;
 }
@@ -786,7 +791,8 @@ document.addEventListener('click', async ev => {
   if (act === 'skip-save') {
     const tk = today(), p = planFor(me(), tk, logMap(S.uid)), s = S.sheet;
     const log = { date: tk, status: 'skip', title: (p && p.title) || 'Training', reason: s.reason, note: (($('#skip-note') || {}).value || '').trim().slice(0, 200), ts: Date.now() };
-    try { await store.saveLog(log); closeSheet(); toast('Skip gepostet. Morgen wieder.'); } catch (e) { toast(errMsg(e)); }
+    const b0 = computeStats(me(), S.logs[S.uid] || []);
+    try { await store.saveLog(log); closeSheet(); xpToast(b0, computeStats(me(), S.logs[S.uid] || []), 'Skip gepostet.'); } catch (e) { toast(errMsg(e)); }
     return;
   }
   if (act === 'skip-undo') { try { await store.delLog(today()); toast('Skip zurückgenommen.'); } catch (e) { toast(errMsg(e)); } return; }
@@ -900,8 +906,8 @@ document.addEventListener('click', async ev => {
   if (act === 'weight-open') return openSheet('weight', { w: String((me().body || {}).w || '') });
   if (act === 'weight-save') {
     const w = num($('#wt-w').value); if (!(w >= 35 && w <= 250)) { S.sheet.err = 'Gewicht in kg (35–250).'; return renderSheet(); }
-    const before = statsOf(S.uid).ovr; let after = before;
-    if (await saveMe(u => { u.body = { ...(u.body || {}), w }; u.weights = [...(u.weights || []).filter(x => x.d !== today()), { d: today(), w }].slice(-90); const st = computeStats(u, S.logs[S.uid] || []); after = st.ovr; u.stats = pickStats(st); u.ovrHist = pushH(u.ovrHist, today(), st.ovr, 60); })) { closeSheet(); toast(after === before ? `${fmtKg(w)} gespeichert.` : `${fmtKg(w)} gespeichert. Level ${before} → ${after}.`); }
+    const b0 = computeStats(me(), S.logs[S.uid] || []); let a0 = b0;
+    if (await saveMe(u => { u.body = { ...(u.body || {}), w }; u.weights = [...(u.weights || []).filter(x => x.d !== today()), { d: today(), w }].slice(-90); const st = computeStats(u, S.logs[S.uid] || []); a0 = st; u.stats = pickStats(st); u.ovrHist = pushH(u.ovrHist, today(), st.ovr, 60); })) { closeSheet(); xpToast(b0, a0, `${fmtKg(w)} gespeichert.`); }
     return;
   }
   if (act === 'pname-open') return openSheet('pname', { id: v });
