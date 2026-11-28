@@ -222,6 +222,19 @@ function settleXP(u, logs, tk = today()) {
   r.log = r.log.slice(-26);
   return { xp: r, changed };
 }
+// Gesamtbilanz seit dem Start (für Profil-Statistik)
+function allTimeStats(u, logs, tk = today()) {
+  const m = {}; for (const l of logs || []) m[l.date] = l;
+  let planned = 0, done = 0, skips = 0, missed = 0;
+  const start = u.created || tk;
+  for (let k = start, n = 0; k <= tk && n < 4000; k = addDays(k, 1), n++) {
+    const st = dayStatus(u, m, k, tk), p = planFor(u, k, m);
+    if (st === 'done') { done++; if (p) planned++; }
+    else if (st === 'skip') { skips++; const r = m[k].reason; if (p && r !== 'sick' && r !== 'injured') planned++; }
+    else if (st === 'miss') { planned++; missed++; }
+  }
+  return { done, skips, missed, rate: planned ? Math.min(1, done / planned) : null, since: start };
+}
 function computeStats(u, logs, tk = today()) {
   const ph = physical(u), d = discipline(u, logs, tk);
   const base = baseOf(u), sp = strengthPts(u), bp = bodyPts(u), xr = xpOf(u);

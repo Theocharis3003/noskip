@@ -6,7 +6,7 @@ const SUPABASE_URL = 'https://ezlcdpbkfunphnisbqug.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_rlNE80gxCdEhyDoC1CFa6Q_6l0vSV0E';
 const VAPID_PUBLIC = 'BMZqDsPoECKpNvHms3WV2EbEMzsaQ4hfBV7kOV21FShY4YkVLBziGqebiEDvUpkR1PFw-5BMvXVunOsLgXHqCJM';
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-const S = { comments: {}, cmOpen: {}, cmDraft: {}, push: 'unknown', ready: false, uid: null, users: {}, logs: {}, view: 'feed', viewUser: null, sq: 'rank', search: '', sheet: null, memo: {} };
+const S = { allLogs: {}, allLoading: {}, comments: {}, cmOpen: {}, cmDraft: {}, push: 'unknown', ready: false, uid: null, users: {}, logs: {}, view: 'feed', viewUser: null, sq: 'rank', search: '', sheet: null, memo: {} };
 
 const CHAL = {
   gym: ['Daumen hoch neben einer Hantel', 'Zeig 2 Finger vor einem Trainingsgerät', 'Foto von deiner schwersten Scheibe heute', 'Spiegel-Selfie mit Faust', 'Hand auf der Langhantelstange', 'Zeig 3 Finger, im Hintergrund das Gym', 'Deine Trinkflasche auf einer Hantelbank'],
@@ -221,7 +221,7 @@ async function loadAll() {
   const prevUsers = S.users; S.users = users;
   const ids = [uid, ...friendsOf(uid)];
   S.users = prevUsers;
-  const since = addDays(today(), -120);
+  const since = addDays(today(), -LOAD_DAYS);
   const [dt, lg, hy, cm] = await Promise.all([
     sb.from('details').select('*').in('id', ids),
     sb.from('logs').select('*').in('user_id', ids).gte('date', since).order('date', { ascending: false }).limit(4000),
@@ -239,6 +239,20 @@ async function loadAll() {
   if (S.uid !== uid || pending > 0) return;
   S.users = users; S.logs = logs; S.comments = cmts; S.loaded = true; S.netNote = null;
   dataChanged();
+}
+const LOAD_DAYS = 120;
+function logsAllTime(id) {
+  const u = S.users[id], recent = S.logs[id] || [], cut = addDays(today(), -LOAD_DAYS + 1);
+  if (!u || !u.created || u.created >= cut) return recent;
+  if (S.allLogs[id] === undefined) {
+    if (!S.allLoading[id]) {
+      S.allLoading[id] = true;
+      sb.from('logs').select('date,status,reason').eq('user_id', id).lt('date', cut).order('date', { ascending: true }).limit(5000)
+        .then(r => { S.allLogs[id] = r.error ? [] : r.data || []; S.allLoading[id] = false; S.memo = {}; render('data'); }, () => { S.allLoading[id] = false; });
+    }
+    return null;
+  }
+  return [...S.allLogs[id].filter(l => l.date < cut), ...recent];
 }
 let refreshing = false;
 async function refresh() { if (refreshing) return; refreshing = true; try { await loadAll(); } catch (e) { S.netNote = 'Keine Verbindung zum Server. Wir versuchen es gleich nochmal.'; render('data'); } finally { refreshing = false; } }
@@ -569,8 +583,15 @@ function viewProfile(id) {
   const oh = (u.ovrHist || []).map(x => ({ d: x.d, v: x.v ?? x.o }));
   const wh = (u.weights || []).map(x => ({ d: x.d, v: x.w }));
   const pct = st.rate == null ? '–' : Math.round(Math.min(1, st.rate) * 100) + ' %';
-  return head + `<div class="sec"><div class="kv"><div><b>${L.filter(l => l.status === 'done' && l.date >= since).length}</b><span>Trainings</span></div><div><b>${pct}</b><span>Quote</span></div><div><b>${st.streak || 0}</b><span>in Folge</span></div><div><b>${L.filter(l => l.status === 'skip' && l.date >= since).length + (st.missed || 0)}</b><span>Skips</span></div></div>
-    <p class="hint" style="margin-top:8px">Alles bezogen auf die letzten 4 Wochen. Quote = gemachte von geplanten Trainings. In Folge = Trainings hintereinander ohne Skip, Ruhetage zählen nicht.</p></div>
+  const allL = logsAllTime(id), at = allL ? allTimeStats(u, allL) : null;
+  const skips28 = L.filter(l => l.status === 'skip' && l.date >= since).length + (st.missed || 0);
+  const pc = r => r == null ? '–' : Math.round(Math.min(1, r) * 100) + ' %';
+  return head + `<div class="sec"><div class="kv">
+      <div><b>${at ? at.done : '…'}</b><span>Trainings</span><small>insgesamt${at ? ' seit ' + fmtDate(at.since) : ''}</small></div>
+      <div><b>${pc(st.rate)}</b><span>Quote</span><small>4 Wochen · all time ${at ? pc(at.rate) : '…'}</small></div>
+      <div><b>${st.streak || 0}</b><span>In Folge</span><small>aktuelle Serie</small></div>
+      <div><b>${at ? at.skips + at.missed : '…'}</b><span>Skips</span><small>insgesamt · 4 Wochen: ${skips28}</small></div></div>
+    <p class="hint" style="margin-top:8px">Quote = gemachte von geplanten Trainings, krank und verletzt zählen nicht mit. In Folge = Trainings hintereinander ohne Skip, Ruhetage unterbrechen nicht.</p></div>
     <div class="sec"><h2>Trainingskalender</h2>${heatmap(id)}</div>
     <div class="sec"><h2>Aktiver Plan ${own ? '<button class="btn sm" data-act="go" data-v="plan">Pläne</button>' : ''}</h2>${ap ? `<p style="margin:-4px 0 10px"><span class="tag yel" style="font-size:15px">${esc(ap.name)}</span> <span class="tag">${esc((GOALS[ap.kind] || GOALS.fit).n)}</span> <span class="tag">${ap.flex ? 'flexibel' : 'fest'}</span></p>${ap.flex ? (() => { const m = logMap(id); return `<p class="hint" style="margin-bottom:8px">Flexibler Plan: Skips verschieben die Trainings. So sieht die Woche gerade aus:</p><div class="list">${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(tk, i), p = planFor(u, k, m); return `<div class="row" style="cursor:default;${i === 0 ? 'font-weight:700' : ''}"><span class="rank" style="font-size:16px;width:64px;text-align:left">${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : WD[wd(k)] + ' ' + fmtDate(k)}</span><span class="grow"><b>${p ? esc(p.title || 'Training') : '<span class="mute">Ruhetag</span>'}</b>${p && p.items && p.items.length ? `<span>${esc(p.items.map(x => x.n + (x.w ? ' ' + fmtKg(Number(x.w)) : '')).join(' · '))}</span>` : ''}</span></div>`; }).join('')}</div>`; })() : planDaysHTML(ap, false).replace('<div class="week">', '<div class="week" style="padding:0">')}` : '<p class="hint">Noch kein Plan angelegt.</p>'}</div>
     <div class="sec"><h2>Fortschritt <small>erster Satz → bester Satz</small></h2>${prog.length ? `<div>${prog.slice(0, 12).map(x => `<div class="pr"><span><b class="prn">${esc(x.n)}</b><br><span class="small mute">Start ${fmtDate(x.f.d || tk)}: ${x.f.w ? setTxt(x.f) : esc(x.f.r) + ' Wdh.'}</span></span><span style="text-align:right"><b>${x.b.w ? setTxt(x.b) : esc(x.b.r) + ' Wdh.'}</b>${x.imp > 0.001 ? '<br><span class="tag grn">gesteigert</span>' : ''}</span></div>`).join('')}</div>` : `<p class="hint">${own ? 'Sobald du eincheckst und deine Sätze einträgst, siehst du hier, wie du dich bei jeder Übung steigerst.' : 'Noch keine Übungen eingetragen.'}</p>`}</div>
