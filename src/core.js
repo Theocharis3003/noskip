@@ -92,7 +92,47 @@ function baseLevel(u, ph) {
   return w.kra * (ph.kra ?? MISSING) + w.kor * (ph.kor ?? MISSING) + w.aus * (ph.aus ?? MISSING);
 }
 
-const planFor = (u, k) => { const p = u.plan && u.plan[wd(k)]; return p && p.type === 'train' ? p : null; };
+// ---------- Pläne: mehrere, einer ist aktiv ----------
+function plansOf(u) {
+  const p = (u && u.plan) || {};
+  if (Array.isArray(p.plans)) return { plans: p.plans, active: p.active || (p.plans[0] && p.plans[0].id) || null, hist: Array.isArray(p.hist) ? p.hist : [] };
+  const days = {}; let any = false;
+  for (let d = 1; d <= 7; d++) if (p[d]) { days[d] = p[d]; any = true; }
+  if (!any) return { plans: [], active: null, hist: [] };
+  return { plans: [{ id: 'p1', name: (u && u.planName) || 'Mein Plan', kind: (u && u.goal) || 'gym', days }], active: 'p1', hist: [] };
+}
+const activePlan = u => { const P = plansOf(u); return P.plans.find(x => x.id === P.active) || null; };
+function planOn(u, k) {
+  const P = plansOf(u); if (!P.plans.length) return null;
+  const h = P.hist.filter(x => x && x.d && x.id).sort((a, b) => a.d < b.d ? -1 : 1);
+  let id = P.active;
+  if (h.length) { const before = h.filter(x => x.d <= k); id = before.length ? before[before.length - 1].id : h[0].id; }
+  return P.plans.find(x => x.id === id) || P.plans.find(x => x.id === P.active) || null;
+}
+const planFor = (u, k) => { const pl = planOn(u, k), d = pl && pl.days && pl.days[wd(k)]; return d && d.type === 'train' ? d : null; };
+const trainDays = pl => [1, 2, 3, 4, 5, 6, 7].filter(d => pl && pl.days && pl.days[d] && pl.days[d].type === 'train').length;
+
+// ---------- Fortschritt ----------
+const exKey = n => String(n || '').toLowerCase().replace(/\s+/g, ' ').trim();
+function exProgress(u) {
+  const ex = (u.hist && u.hist.ex) || {}, out = [];
+  for (const [k, r] of Object.entries(ex)) {
+    if (!r || !r.f || !r.b) continue;
+    const f = Number(r.f.e), b = Number(r.b.e);
+    if (f > 0 && b > 0) out.push({ k, n: r.n || k, f: r.f, b: r.b, imp: b / f - 1 });
+  }
+  return out.sort((a, b) => b.imp - a.imp);
+}
+const strengthPts = u => Math.min(15, exProgress(u).reduce((a, x) => a + Math.min(Math.max(x.imp, 0), .25), 0) * 12);
+const DIRS = { lose: 'Abnehmen', gain: 'Zunehmen', keep: 'Gewicht halten' };
+function bodyPts(u) {
+  const b = u.body || {}, start = Number(b.w0) || Number(((u.weights || [])[0] || {}).w), now = Number(b.w);
+  if (!(start > 0 && now > 0)) return 0;
+  const ch = (now - start) / start * 100;
+  if (b.dir === 'lose') return clamp(-ch * 1.5, -5, 8);
+  if (b.dir === 'gain') return clamp(ch * 1.5, -5, 8);
+  const a = Math.abs(ch); return a <= 2 ? 3 : clamp(3 - (a - 2) * 1.5, -3, 3);
+}
 function dayStatus(u, m, k, tk) {
   const L = m[k];
   if (L) return L.status === 'skip' ? 'skip' : 'done';
@@ -122,89 +162,18 @@ function discipline(u, logs, tk) {
   return { planned, done, lazy, missed, skips, rate, streak, form: clamp(form, -12, 10) };
 }
 function computeStats(u, logs, tk = today()) {
-  const ph = physical(u), base = baseLevel(u, ph), d = discipline(u, logs, tk);
+  const ph = physical(u), d = discipline(u, logs, tk);
+  const base = 10 + .6 * (ph.kor ?? 40), sp = strengthPts(u), bp = bodyPts(u);
   const from = addDays(tk, -27);
   const prs28 = (logs || []).filter(l => l.date >= from).reduce((a, l) => a + ((l.prs && l.prs.length) || 0), 0);
-  const b0 = u.baseline || {};
-  const dk = ph.kra != null && b0.kra != null ? ph.kra - b0.kra : 0;
-  const da = ph.aus != null && b0.aus != null ? ph.aus - b0.aus : 0;
   const R = x => x == null ? null : clamp(Math.round(x), 1, 99);
   return {
-    ovr: R(base + d.form), base: Math.round(base), form: r1(d.form),
-    kra: R(ph.kra), kor: R(ph.kor), aus: R(ph.aus),
-    dis: d.rate == null ? 50 : R(d.rate * 92),
-    pro: R(50 + dk * 3 + da * 2 + prs28 * 6),
-    stk: R(20 + d.streak * 4),
+    ovr: R(base + sp + bp + d.form), base: Math.round(base), form: r1(d.form), sp: r1(sp), bp: r1(bp),
+    kor: R(ph.kor), pro: R(35 + sp / 15 * 64), dis: d.rate == null ? 50 : R(d.rate * 92), stk: R(20 + d.streak * 4), gew: R(50 + bp * 6), akt: R(20 + d.done * 5),
     streak: d.streak, rate: d.rate, planned: d.planned, done: d.done, missed: d.missed, lazy: d.lazy, skips: d.skips, prs28,
     bf: ph.bf, ffmi: ph.ffmi
   };
 }
 
-// ---------- Demo-Kumpels (nur Beispieldaten) ----------
-function makeDemo(tk, meId) {
-  let seed = 7;
-  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const P = (title, items) => ({ type: 'train', title, items: items.map(([n, s, r, w]) => ({ n, s, r, w })) });
-  const R = { type: 'rest' };
-  const people = [
-    { uid: 'demo_lena', name: 'Lena', username: 'lena.lifts', bio: 'Upper/Lower, 4x die Woche. Kein Skip seit Oktober.', goal: 'gym', avatarHue: 2, rate: .95,
-      body: { sex: 'f', by: NOW_Y - 24, h: 168, w: 61, bf: 21 },
-      lifts: { bench: [50, 5], squat: [85, 5], dead: [105, 3], ohp: [32, 6] }, pull: 6, run: 1590,
-      plan: { 1: P('Oberkörper', [['Bankdrücken', 4, 6, 47.5], ['Klimmzüge', 4, 5, 0], ['Schulterdrücken', 3, 8, 27.5], ['Rudern', 3, 10, 40]]),
-              2: P('Unterkörper', [['Kniebeuge', 4, 6, 77.5], ['Rumänisches Kreuzheben', 3, 10, 60], ['Ausfallschritte', 3, 12, 16]]), 3: R,
-              4: P('Oberkörper', [['Bankdrücken', 4, 6, 47.5], ['Klimmzüge', 4, 5, 0], ['Seitheben', 3, 15, 6]]), 5: R,
-              6: P('Unterkörper', [['Kreuzheben', 3, 3, 97.5], ['Kniebeuge', 3, 8, 70], ['Hip Thrust', 3, 10, 90]]), 7: R } },
-    { uid: 'demo_tarik', name: 'Tarik', username: 'tarik_runs', bio: 'Halbmarathon im April. Sub 1:40 ist das Ziel.', goal: 'run', avatarHue: 1, rate: .8,
-      body: { sex: 'm', by: NOW_Y - 29, h: 181, w: 74, bf: 13 },
-      lifts: { bench: [70, 5] }, pull: 10, run: 1300,
-      plan: { 1: P('Kraft-Zirkel', [['Kniebeuge', 3, 12, 50], ['Klimmzüge', 3, 8, 0], ['Planks', 3, '60s', 0]]),
-              2: P('Intervalle', [['Intervalle 6×800 m', 6, '800 m', 0]]), 3: R,
-              4: P('Lockerer Lauf', [['Locker laufen 8 km', 1, '8 km', 0]]), 5: R,
-              6: P('Langer Lauf', [['Langer Lauf 16 km', 1, '16 km', 0]]), 7: R } },
-    { uid: 'demo_jonas', name: 'Jonas', username: 'jonas.bulk', bio: 'Bulk-Season. PPL. Wer skippt, zahlt Döner.', goal: 'gym', avatarHue: 3, rate: .62,
-      body: { sex: 'm', by: NOW_Y - 22, h: 185, w: 92, bf: 19 },
-      lifts: { bench: [100, 5], squat: [130, 5], dead: [160, 3], ohp: [60, 5] }, pull: 8, run: 0,
-      plan: { 1: P('Push', [['Bankdrücken', 4, 8, 90], ['Schulterdrücken', 3, 8, 52.5], ['Dips', 3, 10, 0], ['Trizepsdrücken', 3, 12, 30]]),
-              2: P('Pull', [['Kreuzheben', 3, 5, 145], ['Klimmzüge', 4, 8, 0], ['Rudern', 3, 10, 80], ['Bizepscurls', 3, 12, 14]]),
-              3: P('Legs', [['Kniebeuge', 4, 8, 115], ['Beinpresse', 3, 12, 200], ['Beinbeuger', 3, 12, 45]]), 4: R,
-              5: P('Push', [['Bankdrücken', 4, 8, 90], ['Schrägbankdrücken', 3, 10, 30], ['Seitheben', 3, 15, 10]]),
-              6: P('Pull', [['Klimmzüge', 4, 8, 0], ['Rudern', 3, 10, 80], ['Face Pulls', 3, 15, 20]]), 7: R } }
-  ];
-  const created = addDays(tk, -24);
-  const users = [], logs = {};
-  for (const p of people) {
-    const lifts = {};
-    for (const [k, [w, r]] of Object.entries(p.lifts)) lifts[k] = { w, r, e: r1(e1rm(w, r)), d: created };
-    if (p.pull) lifts.pull = { r: p.pull, d: created };
-    const u = { uid: p.uid, demo: true, name: p.name, username: p.username, bio: p.bio, goal: p.goal, avatar: '', avatarHue: p.avatarHue,
-      body: p.body, lifts, run5k: p.run ? { s: p.run, d: created } : null, plan: p.plan, following: meId ? [meId] : [], hypes: {},
-      weights: [{ d: created, w: p.body.w }], hist: {}, ovrHist: [], created };
-    const ph = physical(u); u.baseline = { kra: ph.kra, kor: ph.kor, aus: ph.aus, d: created };
-    const L = [];
-    for (let i = 20; i >= 0; i--) {
-      const k = addDays(tk, -i), pl0 = planFor(u, k);
-      if (!pl0) continue;
-      if (i === 0 && p.uid !== 'demo_lena') continue; // heute noch offen
-      const x = rnd();
-      if (x > p.rate) {
-        if (rnd() < .5) continue; // einfach nicht aufgetaucht
-        const reason = p.uid === 'demo_jonas' ? (rnd() < .7 ? 'lazy' : 'work') : (rnd() < .5 ? 'work' : 'sick');
-        L.push({ date: k, status: 'skip', title: pl0.title, reason, note: reason === 'lazy' ? 'Heute einfach keinen Bock.' : '', ts: parseD(k).getTime() + 17 * 36e5 });
-        continue;
-      }
-      const items = pl0.items.map(it => ({ n: it.n, sets: Array.from({ length: Number(it.s) || 1 }, () => ({ w: it.w ? it.w + (i < 8 ? 2.5 : 0) : 0, r: typeof it.r === 'number' ? it.r : 1 })) }));
-      const log = { date: k, status: 'done', title: pl0.title, items, note: '', photo: '', demo: true, verified: true,
-        challenge: 'Daumen hoch neben einer Hantel', ts: parseD(k).getTime() + (17 + rnd() * 3) * 36e5, prs: [] };
-      if (p.goal === 'run' && /Lauf|Intervall/.test(pl0.title)) { log.km = pl0.title === 'Langer Lauf' ? 16 : pl0.title === 'Intervalle' ? 9 : 8; log.min = Math.round(log.km * (pl0.title === 'Intervalle' ? 4.6 : 5.3)); }
-      if (i === 5 && p.uid === 'demo_lena') { log.prs = [{ k: 'bench', n: 'Bankdrücken', v: 58.3 }]; u.lifts.bench = { w: 50, r: 5, e: 58.3, d: k }; }
-      L.push(log);
-    }
-    if (p.uid === 'demo_tarik') { const l = L.find(l => l.title === 'Intervalle' && l.status === 'done'); if (l) l.note = 'Letzte 800er in 3:12. Lunge brennt.'; }
-    u.stats = computeStats(u, L, tk);
-    u.ovrHist = [{ d: tk, o: u.stats.ovr }];
-    users.push(u); logs[p.uid] = L.sort((a, b) => a.date < b.date ? 1 : -1);
-  }
-  return { users, logs };
-}
 
-if (typeof module !== 'undefined') module.exports = { makeDemo, computeStats, physical, baseLevel, e1rm, liftOf, addDays, today, bodyFat };
+if (typeof module !== 'undefined') module.exports = { computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
