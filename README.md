@@ -13,6 +13,14 @@ Kein Skip bleibt unbemerkt. Trainingsplan, Check-ins mit Beweisfoto, Skips mit G
 - `supabase/setup.sql`: Tabellen, Zugriffsregeln (RLS) und Fotospeicher für Supabase
 - `manifest.webmanifest` + Icons: damit man die Seite auf dem Handy wie eine App ablegen kann
 
+## Supabase-Setup (Reihenfolge)
+
+1. `supabase/setup.sql`
+2. `supabase/002_konto_loeschen.sql`
+3. `supabase/003_kommentare_push.sql` (vorher `__PUSH_KEY__` durch einen eigenen geheimen Wert ersetzen)
+4. Edge Function `notify` aus `supabase/functions/notify/index.ts` mit den Secrets
+   `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_KEY`
+
 ## Bauen
 
 ```

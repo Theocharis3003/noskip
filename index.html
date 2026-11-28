@@ -314,6 +314,16 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .today.done .xp-bar i,.today.rest .xp-bar i,.today.skip .xp-bar i{background:#fff}
 @media(prefers-reduced-motion:reduce){.xp-bar i{transition:none}}
 .clipbox{background:var(--sur);border-style:dashed}
+/* Kommentare + Push */
+.cms{display:grid;gap:6px;padding:0 14px 12px}
+.cm{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:start;font-size:15px;line-height:1.4}
+.cm p{margin:0;overflow-wrap:anywhere}
+.cm-x{border:0;background:none;color:var(--mute);font-size:18px;line-height:1;padding:2px 6px;cursor:pointer;min-height:28px}
+.linkbtn{border:0;background:none;padding:2px 0;color:var(--mute);font-weight:600;cursor:pointer;text-align:left;font-size:14px}
+.cm-form{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:4px}
+.cm-form input{min-height:42px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:16px;width:100%}
+.post-f{flex-wrap:wrap}
+.pushnote{display:grid;gap:8px}
 
 #app{padding-top:env(safe-area-inset-top,0px)}
 </style>
@@ -568,15 +578,16 @@ function computeStats(u, logs, tk = today()) {
 
 if (typeof module !== 'undefined') module.exports = { settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
 
-const APP_VERSION = '2026.11.28-1337';
+const APP_VERSION = '2026.11.28-1406';
 // ---------- NOSKIP app ----------
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o ?? null));
 const SUPABASE_URL = 'https://ezlcdpbkfunphnisbqug.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_rlNE80gxCdEhyDoC1CFa6Q_6l0vSV0E';
+const VAPID_PUBLIC = 'BMZqDsPoECKpNvHms3WV2EbEMzsaQ4hfBV7kOV21FShY4YkVLBziGqebiEDvUpkR1PFw-5BMvXVunOsLgXHqCJM';
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-const S = { ready: false, uid: null, users: {}, logs: {}, view: 'feed', viewUser: null, sq: 'rank', search: '', sheet: null, memo: {} };
+const S = { comments: {}, cmOpen: {}, cmDraft: {}, push: 'unknown', ready: false, uid: null, users: {}, logs: {}, view: 'feed', viewUser: null, sq: 'rank', search: '', sheet: null, memo: {} };
 
 const CHAL = {
   gym: ['Daumen hoch neben einer Hantel', 'Zeig 2 Finger vor einem Trainingsgerät', 'Foto von deiner schwersten Scheibe heute', 'Spiegel-Selfie mit Faust', 'Hand auf der Langhantelstange', 'Zeig 3 Finger, im Hintergrund das Gym', 'Deine Trinkflasche auf einer Hantelbank'],
@@ -749,6 +760,16 @@ const store = {
     const o = S.users[id]; if (o) o.following = following(o).filter(x => x !== S.uid); dataChanged();
     await queued('r' + id, async () => chk(await sb.from('follows').delete().eq('follower', id).eq('followee', S.uid)));
   },
+  async comment(key, text) {
+    const [owner, date] = key.split('|'), id = crypto.randomUUID(), row = { id, owner_id: owner, date, author_id: S.uid, text };
+    (S.comments[key] = S.comments[key] || []).push({ ...row, created_at: new Date().toISOString() }); dataChanged();
+    await queued('c' + id, async () => chk(await sb.from('comments').insert(row)));
+    notify('comment', id);
+  },
+  async delComment(key, id) {
+    S.comments[key] = (S.comments[key] || []).filter(c => c.id !== id); dataChanged();
+    await queued('c' + id, async () => chk(await sb.from('comments').delete().eq('id', id)));
+  },
   async hype(key) {
     const [owner, date] = key.split('|'), u = S.users[S.uid]; u.hypes = u.hypes || {};
     const on = !u.hypes[key]; if (on) u.hypes[key] = Date.now(); else delete u.hypes[key]; dataChanged();
@@ -782,12 +803,14 @@ async function loadAll() {
   const ids = [uid, ...friendsOf(uid)];
   S.users = prevUsers;
   const since = addDays(today(), -120);
-  const [dt, lg, hy] = await Promise.all([
+  const [dt, lg, hy, cm] = await Promise.all([
     sb.from('details').select('*').in('id', ids),
     sb.from('logs').select('*').in('user_id', ids).gte('date', since).order('date', { ascending: false }).limit(4000),
-    sb.from('hypes').select('user_id,owner_id,date,created_at').in('owner_id', ids).gte('date', addDays(today(), -21))
+    sb.from('hypes').select('user_id,owner_id,date,created_at').in('owner_id', ids).gte('date', addDays(today(), -21)),
+    sb.from('comments').select('id,owner_id,date,author_id,text,created_at').in('owner_id', ids).gte('date', addDays(today(), -21)).order('created_at', { ascending: true }).limit(3000)
   ]);
   chk(dt); chk(lg); chk(hy);
+  const cmts = {}; if (!cm.error) for (const c of cm.data || []) (cmts[`${c.owner_id}|${c.date}`] = cmts[`${c.owner_id}|${c.date}`] || []).push(c);
   if (S.uid !== uid || pending > 0) return;
   for (const d of dt.data) if (users[d.id]) Object.assign(users[d.id], { body: d.body, lifts: d.lifts, run5k: d.run5k, plan: d.plan, planName: d.plan_name, hist: d.hist, weights: d.weights, ovrHist: d.ovr_hist, baseline: d.baseline, created: d.created });
   for (const h of hy.data) if (users[h.user_id]) users[h.user_id].hypes[`${h.owner_id}|${h.date}`] = Date.parse(h.created_at) || 1;
@@ -795,11 +818,56 @@ async function loadAll() {
   for (const r of lg.data) if (logs[r.user_id]) logs[r.user_id].push(fromLog(r));
   await signPhotos(Object.values(logs).flat());
   if (S.uid !== uid || pending > 0) return;
-  S.users = users; S.logs = logs; S.loaded = true; S.netNote = null;
+  S.users = users; S.logs = logs; S.comments = cmts; S.loaded = true; S.netNote = null;
   dataChanged();
 }
 let refreshing = false;
 async function refresh() { if (refreshing) return; refreshing = true; try { await loadAll(); } catch (e) { S.netNote = 'Keine Verbindung zum Server. Wir versuchen es gleich nochmal.'; render('data'); } finally { refreshing = false; } }
+
+// ---------- Push ----------
+function notify(type, ref) { try { sb.functions.invoke('notify', { body: { type, ref } }).catch(() => {}); } catch (e) { } }
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function b64uToU8(t) { const pad = '='.repeat((4 - t.length % 4) % 4), b = atob((t + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+let swRegP = null;
+const swReg = () => swRegP || (swRegP = navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).catch(() => null));
+async function saveSub(sub) { const j = sub.toJSON(); chk(await sb.rpc('save_push_sub', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth })); }
+async function checkPush() {
+  try {
+    if (!pushSupported()) { S.push = IS_IOS && !STANDALONE ? 'ios-home' : 'unsupported'; return; }
+    if (Notification.permission === 'denied') { S.push = 'denied'; return; }
+    const reg = await swReg(); const sub = reg && await reg.pushManager.getSubscription();
+    if (sub && Notification.permission === 'granted') { const r = await sb.rpc('has_push_sub', { p_endpoint: sub.endpoint }); if (!r.data) await saveSub(sub); S.push = 'on'; }
+    else S.push = 'off';
+  } catch (e) { S.push = 'off'; }
+  finally { render('data'); }
+}
+async function enablePush() {
+  if (!pushSupported()) return toast(IS_IOS ? 'Auf dem iPhone: erst über Teilen → „Zum Home-Bildschirm“ ablegen.' : 'Dein Browser unterstützt keine Push-Nachrichten.');
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { S.push = perm === 'denied' ? 'denied' : 'off'; render(); return toast(perm === 'denied' ? 'Push ist im Browser blockiert.' : 'Push nicht erlaubt.'); }
+    const reg = await swReg(); if (!reg) throw new Error('sw');
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToU8(VAPID_PUBLIC) });
+    await saveSub(sub); S.push = 'on'; render(); toast('Push ist an. Du merkst jetzt, wenn deine Squad trainiert.');
+  } catch (e) { toast('Push konnte nicht aktiviert werden.'); }
+}
+async function disablePush() {
+  try { const reg = await swReg(), sub = reg && await reg.pushManager.getSubscription(); if (sub) { await sb.rpc('remove_push_sub', { p_endpoint: sub.endpoint }); await sub.unsubscribe(); } } catch (e) { }
+  S.push = 'off'; render(); toast('Push ist aus.');
+}
+function pushBanner() {
+  let dis = false; try { dis = localStorage.getItem('noskip-push-later') === '1'; } catch (e) { }
+  if (dis) return '';
+  if (S.push === 'off') return `<div class="note pushnote"><span><b>Push aktivieren?</b> Dann merkst du sofort, wenn deine Squad trainiert, skippt oder dich kommentiert.</span><div class="btns"><button class="btn sm pri" data-act="push-on">Aktivieren</button><button class="btn sm ghost" data-act="push-later">Später</button></div></div>`;
+  if (S.push === 'ios-home') return `<div class="note pushnote"><span><b>Push auf dem iPhone:</b> Tipp in Safari auf Teilen → „Zum Home-Bildschirm“ und öffne NOSKIP dann von dort. Danach kannst du Push aktivieren.</span><div class="btns"><button class="btn sm ghost" data-act="push-later">Okay</button></div></div>`;
+  return '';
+}
+function pushRow() {
+  const st = { on: ['An', '<button class="btn sm" data-act="push-off">Ausschalten</button>'], off: ['Aus', '<button class="btn sm pri" data-act="push-on">Aktivieren</button>'], denied: ['Im Browser blockiert', ''], 'ios-home': ['Erst zum Home-Bildschirm hinzufügen', ''], unsupported: ['Von diesem Browser nicht unterstützt', ''], unknown: ['…', ''] }[S.push] || ['Aus', ''];
+  return `<div class="row" style="cursor:default"><span class="grow"><b>Push-Nachrichten</b><span>${st[0]}${S.push === 'denied' ? ' · in den Website-Einstellungen deines Browsers wieder erlauben' : ''}${S.push === 'ios-home' ? ' · Safari → Teilen → „Zum Home-Bildschirm“' : ''}</span></span>${st[1]}</div>`;
+}
 
 // ---------- Supabase: Konto ----------
 const SITE = () => location.origin + location.pathname;
@@ -942,7 +1010,7 @@ function viewFeed() {
   const ring = ids.map(id => { const [c, t] = ringStatus(id), u = S.users[id]; return `<button class="ring ${c}" data-act="user" data-v="${esc(id)}">${avatar(u)}<span>${id === S.uid ? 'Du' : esc(nameOf(u))}</span><em>${t}</em></button>`; }).join('');
   const items = feedItems();
   const reqs = requestsToMe().length;
-  return `${todayCard()}
+  return `${todayCard()}${pushBanner()}
     <section><div class="sec" style="padding-top:4px"><h2>Squad heute <small>${ids.length - 1} ${ids.length === 2 ? 'Freund' : 'Freunde'}</small></h2></div>
     <div class="ring-row">${ring}<button class="ring" data-act="go" data-v="squad"><span class="av" style="--hue:var(--sur2);color:var(--ink)">+</span><span>Adden</span><em>${reqs ? reqs + ' Anfrage' + (reqs > 1 ? 'n' : '') : ''}</em></button></div></section>
     <section><div class="sec"><h2>Was läuft</h2></div>
@@ -968,7 +1036,8 @@ function postHTML(it) {
   const head = (sub) => `<header class="post-h"><button class="back" style="padding:0" data-act="user" data-v="${esc(id)}" aria-label="Profil von ${esc(nameOf(u))}">${avatar(u)}</button><div class="who"><b>${esc(who)} ${ovrChip(st.ovr)}</b><span>${sub}</span></div></header>`;
   if (it.kind === 'miss') return `<article class="post miss">${head(`${WDL[wd(it.k)]}, ${fmtDate(it.k)}`)}<div class="post-b"><p><b>${esc(who)} ${id === S.uid ? 'hast' : 'hat'} ${esc((it.p && it.p.title) || 'das Training')} verpasst.</b></p><p><span class="tag red">Unentschuldigt</span> <span class="small mute">Kein Check-in, kein Grund.</span></p></div></article>`;
   const l = it.l, key = id + '|' + l.date, hy = hypers(key), mine = !!(me().hypes && me().hypes[key]);
-  const foot = `<footer class="post-f">${id === S.uid ? `<span class="hype" aria-disabled="true">🔥 ${hy.length}</span>` : `<button class="hype" data-act="hype" data-v="${esc(key)}" aria-pressed="${mine}">🔥 ${hy.length || 'Hype'}</button>`}<span>${hy.length ? esc(hy.slice(0, 3).map(x => x.uid === S.uid ? 'Du' : nameOf(x)).join(', ')) + (hy.length > 3 ? ` +${hy.length - 3}` : '') : ''}</span></footer>`;
+  const cms = S.comments[key] || [];
+  const foot = `<footer class="post-f">${id === S.uid ? `<span class="hype" aria-disabled="true">🔥 ${hy.length}</span>` : `<button class="hype" data-act="hype" data-v="${esc(key)}" aria-pressed="${mine}">🔥 ${hy.length || 'Hype'}</button>`}<button class="hype" data-act="cm-toggle" data-v="${esc(key)}" aria-expanded="${!!S.cmOpen[key]}">💬 ${cms.length || 'Kommentieren'}</button><span>${hy.length ? esc(hy.slice(0, 3).map(x => x.uid === S.uid ? 'Du' : nameOf(x)).join(', ')) + (hy.length > 3 ? ` +${hy.length - 3}` : '') : ''}</span></footer>${commentsHTML(id, key)}`;
   if (it.kind === 'skip') return `<article class="post skip">${head(`${fmtAgo(it.ts)} · ${esc(l.title || 'Training')}`)}<div class="post-b"><p><b>${esc(who)} ${id === S.uid ? 'hast' : 'hat'} geskippt.</b></p><p><span class="tag ${l.reason === 'lazy' ? 'red' : 'yel'}">${esc(reasonName(l.reason))}</span></p>${l.note ? `<p>„${esc(l.note)}“</p>` : ''}</div>${foot}</article>`;
   const photo = imgOk(l.photo)
     ? `<div class="ph"><img src="${esc(l.photo)}" alt="Beweisfoto von ${esc(nameOf(u))}" loading="lazy"><div class="cap">${l.verified ? '<span class="tag">Live-Foto</span>' : '<span class="tag">Foto nicht live</span>'}</div></div>`
@@ -984,6 +1053,14 @@ function postHTML(it) {
 }
 
 const EXPLAIN = `<div class="explain"><p><b>In Folge (Streak):</b> so viele geplante Trainings hintereinander durchgezogen, ohne Skip oder Fehltag. Ruhetage unterbrechen nicht.</p><p><b>Quote:</b> Anteil der geplanten Trainings der letzten 4 Wochen, die wirklich gemacht wurden. 6 von 7 geschafft = 86 %.</p></div>`;
+function commentsHTML(owner, key) {
+  const list = S.comments[key] || [], open = !!S.cmOpen[key];
+  if (!list.length && !open) return '';
+  const shown = open ? list : list.slice(-2);
+  return `<div class="cms">${!open && list.length > 2 ? `<button class="linkbtn" data-act="cm-toggle" data-v="${esc(key)}">Alle ${list.length} Kommentare ansehen</button>` : ''}
+    ${shown.map(c => `<div class="cm"><p><b>${esc(c.author_id === S.uid ? 'Du' : nameOf(S.users[c.author_id]))}</b> ${esc(c.text)}</p>${c.author_id === S.uid || owner === S.uid ? `<button class="cm-x" data-act="cm-del" data-v="${esc(c.id)}" data-k="${esc(key)}" aria-label="Kommentar löschen">×</button>` : ''}</div>`).join('')}
+    ${open ? `<form class="cm-form" data-cmform="${esc(key)}"><input id="cm-${hash(key)}" type="text" maxlength="300" placeholder="Kommentieren…" aria-label="Kommentar schreiben" data-cmkey="${esc(key)}" value="${esc(S.cmDraft[key] || '')}" autocomplete="off"><button class="btn sm pri" type="submit">Senden</button></form>` : ''}</div>`;
+}
 function requestsToMe() { return Object.values(S.users).filter(x => x.uid !== S.uid && following(x).includes(S.uid) && !following(me()).includes(x.uid) && !(me().ignored || []).includes(x.uid)); }
 function viewSquad() {
   const u = me(), reqs = requestsToMe(), fr = friendsOf(S.uid);
@@ -1082,7 +1159,7 @@ function viewProfile(id) {
       <div class="box"><b>Level</b>${trend(oh, x => esc(x.v), 'Wir speichern das Level jeden Tag, an dem es sich ändert. Ab der zweiten Änderung siehst du hier die Kurve.')}</div>
       <div class="box" style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Körpergewicht</b>${own ? '<button class="btn sm" data-act="weight-open">Gewicht eintragen</button>' : ''}</div>${trend(wh, x => fmtKg(Number(x.v)), own ? 'Trag dein Gewicht regelmäßig ein, dann siehst du hier, wie es sich entwickelt.' : 'Noch nicht genug Einträge für eine Kurve.')}</div></div>
     <div class="sec"><h2>Letzte Skips</h2>${skips.length ? `<div class="list">${skips.map(l => `<div class="row" style="cursor:default"><span class="grow"><b>${WDL[wd(l.date)]}, ${fmtDate(l.date)} · ${esc(l.title || 'Training')}</b>${l.note ? `<span>„${esc(l.note)}“</span>` : ''}</span><span class="tag ${l.reason === 'lazy' ? 'red' : 'yel'}">${esc(reasonName(l.reason))}</span></div>`).join('')}</div>` : '<p class="hint">Keine Skips. Respekt.</p>'}</div>
-    ${own ? `<div class="sec"><h2>Konto</h2><div class="list"><div class="row" style="cursor:default"><span class="grow"><b>E-Mail</b><span>${esc(S.email || '–')}</span></span></div></div><div class="btns" style="margin-top:12px"><button class="btn" data-act="pw-open">Passwort ändern</button><button class="btn dark" data-act="logout">Ausloggen</button></div><button class="btn ghost wide danger" style="margin-top:10px" data-act="del-open">Konto löschen</button><p class="hint" style="margin-top:12px;text-align:center">App-Version ${esc(APP_VERSION)}</p></div>` : ''}`;
+    ${own ? `<div class="sec"><h2>Konto</h2><div class="list"><div class="row" style="cursor:default"><span class="grow"><b>E-Mail</b><span>${esc(S.email || '–')}</span></span></div>${pushRow()}</div><div class="btns" style="margin-top:12px"><button class="btn" data-act="pw-open">Passwort ändern</button><button class="btn dark" data-act="logout">Ausloggen</button></div><button class="btn ghost wide danger" style="margin-top:10px" data-act="del-open">Konto löschen</button><p class="hint" style="margin-top:12px;text-align:center">App-Version ${esc(APP_VERSION)}</p></div>` : ''}`;
 }
 function blankForm(u) {
   const b = (u && u.body) || {};
@@ -1215,7 +1292,7 @@ async function saveCheckin() {
     const st = computeStats(u, [log, ...(S.logs[S.uid] || []).filter(l => l.date !== tk)]);
     log.ovr = st.ovr; log.ovrBefore = before;
     u.stats = pickStats(st); u.ovrHist = pushH(u.ovrHist, tk, st.ovr, 60);
-    await store.saveLog(log); await store.saveUser(u);
+    await store.saveLog(log); await store.saveUser(u); notify('log', tk);
     closeSheet(); S.view = 'feed'; render(); window.scrollTo(0, 0);
     xpToast(beforeSt, computeStats(u, [log, ...(S.logs[S.uid] || []).filter(l => l.date !== tk)]), prs.length ? `Drin! ${prs.length === 1 ? prs[0].n + ' gesteigert.' : prs.length + ' Übungen gesteigert.'}` : 'Drin!');
   } catch (e) { c.busy = false; renderSheet(); toast(errMsg(e)); }
@@ -1367,7 +1444,7 @@ document.addEventListener('click', async ev => {
     const tk = today(), p = planFor(me(), tk, logMap(S.uid)), s = S.sheet;
     const log = { date: tk, status: 'skip', title: (p && p.title) || 'Training', reason: s.reason, note: (($('#skip-note') || {}).value || '').trim().slice(0, 200), ts: Date.now() };
     const b0 = computeStats(me(), S.logs[S.uid] || []);
-    try { await store.saveLog(log); closeSheet(); xpToast(b0, computeStats(me(), S.logs[S.uid] || []), 'Skip gepostet.'); } catch (e) { toast(errMsg(e)); }
+    try { await store.saveLog(log); notify('log', tk); closeSheet(); xpToast(b0, computeStats(me(), S.logs[S.uid] || []), 'Skip gepostet.'); } catch (e) { toast(errMsg(e)); }
     return;
   }
   if (act === 'skip-undo') { try { await store.delLog(today()); toast('Skip zurückgenommen.'); } catch (e) { toast(errMsg(e)); } return; }
@@ -1428,6 +1505,11 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (act === 'level-open') return openSheet('level', { id: v });
+  if (act === 'push-on') return enablePush();
+  if (act === 'push-off') return disablePush();
+  if (act === 'push-later') { try { localStorage.setItem('noskip-push-later', '1'); } catch (e) { } S.pushLater = true; return render(); }
+  if (act === 'cm-toggle') { S.cmOpen[v] = !S.cmOpen[v]; render(); if (S.cmOpen[v]) { const el = document.getElementById('cm-' + hash(v)); if (el) el.focus(); } return; }
+  if (act === 'cm-del') { try { await store.delComment(a.dataset.k, v); } catch (e) { toast(errMsg(e)); refresh(); } return; }
   if (act === 'bf-guide') { const p = a.dataset.p, st = S[p]; if (!st) return; const bfIn = $(`#${p}-bf`); if (bfIn) st.bf = bfIn.value; S.bfPrev = S.sheet; S.sheet = null; return openSheet('bf', { p, sex: st.sex || 'm' }); }
   if (act === 'bf-sex') { S.sheet.sex = v; return renderSheet(); }
   if (act === 'bf-pick' || act === 'bf-back') {
@@ -1439,7 +1521,7 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (act === 'lg-mode') { S.lg = { ...blankLg(v), email: S.lg ? S.lg.email : '' }; return render(); }
-  if (act === 'logout') { S.lg = blankLg(); await sb.auth.signOut(); window.scrollTo(0, 0); return toast('Du bist ausgeloggt.'); }
+  if (act === 'logout') { try { const reg = pushSupported() && await swReg(), sub = reg && await reg.pushManager.getSubscription(); if (sub) await withTimeout(sb.rpc('remove_push_sub', { p_endpoint: sub.endpoint }), 4000); } catch (e) { } S.lg = blankLg(); await sb.auth.signOut(); window.scrollTo(0, 0); return toast('Du bist ausgeloggt.'); }
   if (act === 'del-open') { S.del = { step: 1, err: '', busy: false }; return openSheet('del'); }
   if (act === 'del-check') {
     const d = S.del, pw = ($('#del-pw') || {}).value || '';
@@ -1500,6 +1582,7 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'sq-search') { S.search = t.value; return render(); }
   if (t.id === 'skip-note' && S.sheet) { S.sheet.note = t.value; return; }
+  if (t.dataset.cmkey) { S.cmDraft[t.dataset.cmkey] = t.value; return; }
   if (t.dataset.p && t.dataset.b && ['ob', 'ed', 'lg'].includes(t.dataset.p) && S[t.dataset.p]) {
     const p = t.dataset.p, st = S[p]; setPath(st, t.dataset.b, t.value);
     const bl = $(`#${p}-blive`); if (bl) bl.textContent = bodyLive(st);
@@ -1524,7 +1607,16 @@ document.addEventListener('change', async ev => {
     if (t.dataset.img) { const r = await makeJpeg(file, { max: 320, square: true, q: .82 }); const st = S[t.dataset.img]; st.avatar = r.dataUrl; st.avatarBlob = r.blob; return t.dataset.img === 'ob' ? render() : renderSheet(); }
   } catch (e) { toast('Bild konnte nicht gelesen werden.'); }
 });
-document.addEventListener('submit', ev => { const f = ev.target.closest('[data-form]'); if (!f) return; ev.preventDefault(); const k = f.dataset.form; if (S.lg && !S.lg.busy) submitAuth(k); });
+document.addEventListener('submit', async ev => {
+  const cf = ev.target.closest('[data-cmform]');
+  if (cf) {
+    ev.preventDefault(); const key = cf.dataset.cmform, inp = cf.querySelector('input'), text = (inp.value || '').trim().slice(0, 300);
+    if (!text) return;
+    S.cmDraft[key] = ''; inp.value = ''; S.cmOpen[key] = true;
+    try { await store.comment(key, text); } catch (e) { toast(errMsg(e)); refresh(); }
+    return;
+  }
+  const f = ev.target.closest('[data-form]'); if (!f) return; ev.preventDefault(); const k = f.dataset.form; if (S.lg && !S.lg.busy) submitAuth(k); });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.sheet) closeSheet(); });
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1), v = h === 'profil' ? 'profile' : h; if (['feed', 'squad', 'plan', 'profile'].includes(v) && v !== S.view && me()) { S.view = v; render(); } });
 
@@ -1561,6 +1653,7 @@ async function handleSession(session) {
   const h = location.hash.slice(1); if (['feed', 'squad', 'plan'].includes(h)) S.view = h; else if (h === 'profil') S.view = 'profile';
   render();
   pollT = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 45000);
+  checkPush();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (S.uid) refresh(); checkVersion(); } });
 let lastVCheck = 0;
