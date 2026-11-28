@@ -1330,7 +1330,8 @@ document.addEventListener('click', async ev => {
       const r = await withTimeout(d.c.auth.signInWithPassword({ email: S.email, password: pw }), 15000);
       d.busy = false;
       if (r.error) { const m = authErr(r.error); d.err = m.startsWith('E-Mail oder Passwort') ? 'Das Passwort stimmt nicht.' : m; return renderSheet(); }
-      if (!r.data || !r.data.user || r.data.user.id !== S.uid) { d.err = 'Das passt nicht zu deinem Konto.'; return renderSheet(); }
+      const vu = r.data && (r.data.user || (r.data.session && r.data.session.user));
+      if (!vu || vu.id !== S.uid) { d.err = 'Das passt nicht zu deinem Konto.'; return renderSheet(); }
       d.step = 2; return renderSheet();
     } catch (e) { d.busy = false; d.err = 'Keine Antwort vom Server. Prüf dein Internet und versuch es nochmal.'; return renderSheet(); }
   }
