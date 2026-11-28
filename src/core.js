@@ -109,7 +109,22 @@ function planOn(u, k) {
   if (h.length) { const before = h.filter(x => x.d <= k); id = before.length ? before[before.length - 1].id : h[0].id; }
   return P.plans.find(x => x.id === id) || P.plans.find(x => x.id === P.active) || null;
 }
-const planFor = (u, k) => { const pl = planOn(u, k), d = pl && pl.days && pl.days[wd(k)]; return d && d.type === 'train' ? d : null; };
+// Flexibler Plan: jeder Skip seit Beginn verschiebt den ganzen Plan um einen Tag
+function flexStart(u, pl, k) {
+  const acts = plansOf(u).hist.filter(x => x && x.id === pl.id && x.d <= k).map(x => x.d).sort();
+  return [acts.length ? acts[acts.length - 1] : '', pl.flexSince || ''].sort().pop();
+}
+function planShift(u, pl, k, m) {
+  if (!pl || !pl.flex || !m) return 0;
+  const start = flexStart(u, pl, k); let sh = 0;
+  for (const d in m) if (d >= start && d < k && m[d] && m[d].status === 'skip') sh++;
+  return sh;
+}
+function planFor(u, k, m) {
+  const pl = planOn(u, k); if (!pl || !pl.days) return null;
+  const sh = planShift(u, pl, k, m), idx = (((wd(k) - 1 - sh) % 7) + 7) % 7 + 1;
+  const d = pl.days[idx]; return d && d.type === 'train' ? d : null;
+}
 const trainDays = pl => [1, 2, 3, 4, 5, 6, 7].filter(d => pl && pl.days && pl.days[d] && pl.days[d].type === 'train').length;
 
 // ---------- Fortschritt ----------
@@ -136,16 +151,16 @@ function bodyPts(u) {
 function dayStatus(u, m, k, tk) {
   const L = m[k];
   if (L) return L.status === 'skip' ? 'skip' : 'done';
-  if (k > tk) return planFor(u, k) ? 'plan' : 'future';
+  if (k > tk) return planFor(u, k, m) ? 'plan' : 'future';
   if (k < (u.created || '2000-01-01')) return 'pre';
-  if (!planFor(u, k)) return 'rest';
+  if (!planFor(u, k, m)) return 'rest';
   return k === tk ? 'open' : 'miss';
 }
 function discipline(u, logs, tk) {
   const m = {}; for (const l of logs || []) m[l.date] = l;
   let planned = 0, done = 0, lazy = 0, missed = 0, skips = 0;
   for (let i = 0; i < 28; i++) {
-    const k = addDays(tk, -i), st = dayStatus(u, m, k, tk), p = planFor(u, k);
+    const k = addDays(tk, -i), st = dayStatus(u, m, k, tk), p = planFor(u, k, m);
     if (st === 'done') { done++; if (p) planned++; }
     else if (st === 'skip') { skips++; if (p) planned++; if (m[k].reason === 'lazy') lazy++; }
     else if (st === 'miss') { planned++; missed++; }

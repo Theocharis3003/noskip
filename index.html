@@ -419,7 +419,22 @@ function planOn(u, k) {
   if (h.length) { const before = h.filter(x => x.d <= k); id = before.length ? before[before.length - 1].id : h[0].id; }
   return P.plans.find(x => x.id === id) || P.plans.find(x => x.id === P.active) || null;
 }
-const planFor = (u, k) => { const pl = planOn(u, k), d = pl && pl.days && pl.days[wd(k)]; return d && d.type === 'train' ? d : null; };
+// Flexibler Plan: jeder Skip seit Beginn verschiebt den ganzen Plan um einen Tag
+function flexStart(u, pl, k) {
+  const acts = plansOf(u).hist.filter(x => x && x.id === pl.id && x.d <= k).map(x => x.d).sort();
+  return [acts.length ? acts[acts.length - 1] : '', pl.flexSince || ''].sort().pop();
+}
+function planShift(u, pl, k, m) {
+  if (!pl || !pl.flex || !m) return 0;
+  const start = flexStart(u, pl, k); let sh = 0;
+  for (const d in m) if (d >= start && d < k && m[d] && m[d].status === 'skip') sh++;
+  return sh;
+}
+function planFor(u, k, m) {
+  const pl = planOn(u, k); if (!pl || !pl.days) return null;
+  const sh = planShift(u, pl, k, m), idx = (((wd(k) - 1 - sh) % 7) + 7) % 7 + 1;
+  const d = pl.days[idx]; return d && d.type === 'train' ? d : null;
+}
 const trainDays = pl => [1, 2, 3, 4, 5, 6, 7].filter(d => pl && pl.days && pl.days[d] && pl.days[d].type === 'train').length;
 
 // ---------- Fortschritt ----------
@@ -446,16 +461,16 @@ function bodyPts(u) {
 function dayStatus(u, m, k, tk) {
   const L = m[k];
   if (L) return L.status === 'skip' ? 'skip' : 'done';
-  if (k > tk) return planFor(u, k) ? 'plan' : 'future';
+  if (k > tk) return planFor(u, k, m) ? 'plan' : 'future';
   if (k < (u.created || '2000-01-01')) return 'pre';
-  if (!planFor(u, k)) return 'rest';
+  if (!planFor(u, k, m)) return 'rest';
   return k === tk ? 'open' : 'miss';
 }
 function discipline(u, logs, tk) {
   const m = {}; for (const l of logs || []) m[l.date] = l;
   let planned = 0, done = 0, lazy = 0, missed = 0, skips = 0;
   for (let i = 0; i < 28; i++) {
-    const k = addDays(tk, -i), st = dayStatus(u, m, k, tk), p = planFor(u, k);
+    const k = addDays(tk, -i), st = dayStatus(u, m, k, tk), p = planFor(u, k, m);
     if (st === 'done') { done++; if (p) planned++; }
     else if (st === 'skip') { skips++; if (p) planned++; if (m[k].reason === 'lazy') lazy++; }
     else if (st === 'miss') { planned++; missed++; }
@@ -488,7 +503,7 @@ function computeStats(u, logs, tk = today()) {
 
 if (typeof module !== 'undefined') module.exports = { computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
 
-const APP_VERSION = '2026.11.28-1240';
+const APP_VERSION = '2026.11.28-1254';
 // ---------- NOSKIP app ----------
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -822,10 +837,10 @@ function shell() {
 }
 
 function todayCard() {
-  const u = me(), tk = today(), m = logMap(S.uid), l = m[tk], p = planFor(u, tk);
+  const u = me(), tk = today(), m = logMap(S.uid), l = m[tk], p = planFor(u, tk, m);
   const date = `${WDL[wd(tk)]}, ${fmtDate(tk)}`;
   if (l && l.status === 'done') return `<section class="today done"><p class="mute">${date} · erledigt</p><h1>${esc(l.title || 'Training')} ist drin.</h1><p>Deine Squad sieht's. ${l.prs && l.prs.length ? `Gesteigert: ${esc(l.prs.map(x => x.n).join(', '))}.` : ''}</p></section>`;
-  if (l && l.status === 'skip') return `<section class="today skip"><p class="mute">${date} · geskippt</p><h1>Heute geskippt: ${esc(reasonName(l.reason))}</h1><p>Deine Freunde sehen den Grund.</p><div class="btns"><button class="btn" data-act="ci-open">Doch noch trainieren</button><button class="btn" data-act="skip-undo">Skip zurücknehmen</button></div></section>`;
+  if (l && l.status === 'skip') return `<section class="today skip"><p class="mute">${date} · geskippt</p><h1>Heute geskippt: ${esc(reasonName(l.reason))}</h1><p>Deine Freunde sehen den Grund.${(() => { const ap = activePlan(u); if (!ap || !ap.flex) return ''; const nx = planFor(u, addDays(tk, 1), m); return nx ? ` Dein Plan ist flexibel: Morgen ist ${esc(nx.title || 'Training')} dran.` : ''; })()}</p><div class="btns"><button class="btn" data-act="ci-open">Doch noch trainieren</button><button class="btn" data-act="skip-undo">Skip zurücknehmen</button></div></section>`;
   const ap = activePlan(u);
   if (!p) return `<section class="today rest"><p class="mute">${date}${ap ? ' · ' + esc(ap.name) : ''}</p><h1>Ruhetag</h1><p>Erholung zählt auch. Wenn du trotzdem gehst, gibt's Bonus für die Quote.</p><div class="btns"><button class="btn" data-act="ci-open">Freies Training eintragen</button>${!ap || !trainDays(ap) ? '<button class="btn" data-act="go" data-v="plan">Plan erstellen</button>' : ''}</div></section>`;
   return `<section class="today"><p class="mute">${date} · ${ap ? esc(ap.name) : 'steht im Plan'}</p><h1>Heute: ${esc(p.title || 'Training')}</h1>
@@ -855,7 +870,7 @@ function feedItems() {
     const u = S.users[id]; if (!u || S.logs[id] === undefined) continue;
     const m = logMap(id);
     for (const l of S.logs[id]) if (l.date >= addDays(tk, -13)) out.push({ kind: l.status === 'skip' ? 'skip' : 'done', id, u, l, ts: Number(l.ts) || parseD(l.date).getTime() });
-    for (let i = 1; i <= 6; i++) { const k = addDays(tk, -i); if (dayStatus(u, m, k, tk) === 'miss') out.push({ kind: 'miss', id, u, k, p: planFor(u, k), ts: parseD(k).getTime() + 86e6 }); }
+    for (let i = 1; i <= 6; i++) { const k = addDays(tk, -i); if (dayStatus(u, m, k, tk) === 'miss') out.push({ kind: 'miss', id, u, k, p: planFor(u, k, m), ts: parseD(k).getTime() + 86e6 }); }
   }
   return out.sort((a, b) => b.ts - a.ts).slice(0, 25);
 }
@@ -921,11 +936,14 @@ function viewPlan() {
       <div class="sec" style="padding-top:4px"><h2 style="font-size:34px">${esc(open.name)}</h2>
       <p class="chips" style="gap:6px;margin:-4px 0 12px">${act ? '<span class="tag grn">Aktiv</span>' : '<span class="tag">Nicht aktiv</span>'}<span class="tag">${esc((GOALS[open.kind] || GOALS.fit).n)}</span><span class="tag">${n} Trainingstage</span></p>
       <div class="btns">${act ? '' : `<button class="btn pri" data-act="plan-activate" data-v="${esc(open.id)}">Als aktiv setzen</button>`}<button class="btn" data-act="pname-open" data-v="${esc(open.id)}">Umbenennen</button><button class="btn ghost" data-act="pdel-open" data-v="${esc(open.id)}">Löschen</button></div>
-      <p class="hint" style="margin-top:10px">Tipp auf einen Tag, um ihn zu bearbeiten.${act ? ' Dieser Plan zählt für Check-ins, Quote und Level und ist für deine Freunde sichtbar.' : ''}</p></div>
+      <div class="box" style="margin-top:14px"><div class="perf-h"><b style="font:800 20px/1.1 var(--cond)">Fester Trainingsplan</b><div class="chips"><button class="chip sm" data-act="plan-flex" data-v="${esc(open.id)}" data-f="0" aria-pressed="${!open.flex}">Ja</button><button class="chip sm" data-act="plan-flex" data-v="${esc(open.id)}" data-f="1" aria-pressed="${!!open.flex}">Nein</button></div></div>
+      <p class="small mute">${open.flex ? '<b>Flexibel:</b> Skippst du ein Training, rutscht der ganze Plan einen Tag nach hinten. Das geskippte Training ist am nächsten Tag dran.' : '<b>Fest:</b> Die Trainings bleiben an ihren Wochentagen. Skippst du, fällt das Training aus und es geht normal weiter.'}</p></div>
+      ${open.flex && act ? (() => { const m = logMap(S.uid), sh = planShift(u, open, addDays(today(), 1), m); return `<div class="sec" style="padding:16px 0 4px"><h3>So sieht deine Woche gerade aus</h3><p class="hint">${sh ? `Durch ${sh} ${sh === 1 ? 'Skip' : 'Skips'} ist dein Plan um ${sh % 7 === 0 ? 'eine volle Woche' : (sh % 7) + (sh % 7 === 1 ? ' Tag' : ' Tage')} verschoben.` : 'Noch nichts verschoben.'}</p><div class="list">${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(today(), i), p = planFor(u, k, m); return `<div class="row" style="cursor:default"><span class="rank" style="font-size:16px;width:64px;text-align:left">${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : WD[wd(k)] + ' ' + fmtDate(k)}</span><span class="grow"><b>${p ? esc(p.title || 'Training') : '<span class="mute">Ruhetag</span>'}</b>${m[k] ? `<span>${m[k].status === 'skip' ? 'geskippt' : 'erledigt'}</span>` : ''}</span></div>`; }).join('')}</div></div>`; })() : ''}
+      <p class="hint" style="margin-top:10px">${open.flex ? 'Grundplan, also die Reihenfolge ohne Skips.' : ''} Tipp auf einen Tag, um ihn zu bearbeiten.${act ? ' Dieser Plan zählt für Check-ins, Quote und Level und ist für deine Freunde sichtbar.' : ''}</p></div>
       ${planDaysHTML(open, true)}`;
   }
   return `<div class="sec"><h2 style="font-size:36px">Meine Pläne</h2><p class="hint">Du kannst mehrere Pläne haben, zum Beispiel einen fürs Gym und einen fürs Laufen. Nur der aktive zählt für Check-ins, Quote und Level und ist für deine Freunde sichtbar.</p></div>
-    ${P.plans.length ? `<div class="week">${P.plans.map(p => `<button class="plan-card ${p.id === P.active ? 'on' : ''}" data-act="plan-open" data-v="${esc(p.id)}">${svg(GOALS[p.kind] ? p.kind : 'fit', 'pc-ic')}<span class="t"><b>${esc(p.name)}</b><span>${esc((GOALS[p.kind] || GOALS.fit).n)} · ${trainDays(p)} Trainingstage</span></span>${p.id === P.active ? '<span class="tag grn">Aktiv</span>' : '<span class="mute" aria-hidden="true">›</span>'}</button>`).join('')}</div>`
+    ${P.plans.length ? `<div class="week">${P.plans.map(p => `<button class="plan-card ${p.id === P.active ? 'on' : ''}" data-act="plan-open" data-v="${esc(p.id)}">${svg(GOALS[p.kind] ? p.kind : 'fit', 'pc-ic')}<span class="t"><b>${esc(p.name)}</b><span>${esc((GOALS[p.kind] || GOALS.fit).n)} · ${trainDays(p)} Trainingstage · ${p.flex ? 'flexibel' : 'fest'}</span></span>${p.id === P.active ? '<span class="tag grn">Aktiv</span>' : '<span class="mute" aria-hidden="true">›</span>'}</button>`).join('')}</div>`
       : `<div class="empty"><h3>Noch kein Plan</h3><p class="mute">Leg deinen ersten Plan an, leer oder aus einer Vorlage.</p></div>`}
     <div class="sec"><button class="btn pri wide" data-act="np-open">+ Neuer Plan</button></div>`;
 }
@@ -974,7 +992,7 @@ function viewProfile(id) {
   return head + `<div class="sec"><div class="kv"><div><b>${L.filter(l => l.status === 'done' && l.date >= since).length}</b><span>Trainings</span></div><div><b>${pct}</b><span>Quote</span></div><div><b>${st.streak || 0}</b><span>in Folge</span></div><div><b>${L.filter(l => l.status === 'skip' && l.date >= since).length + (st.missed || 0)}</b><span>Skips</span></div></div>
     <p class="hint" style="margin-top:8px">Alles bezogen auf die letzten 4 Wochen. Quote = gemachte von geplanten Trainings. In Folge = Trainings hintereinander ohne Skip, Ruhetage zählen nicht.</p></div>
     <div class="sec"><h2>Trainingskalender</h2>${heatmap(id)}</div>
-    <div class="sec"><h2>Aktiver Plan ${own ? '<button class="btn sm" data-act="go" data-v="plan">Pläne</button>' : ''}</h2>${ap ? `<p style="margin:-4px 0 10px"><span class="tag yel" style="font-size:15px">${esc(ap.name)}</span> <span class="tag">${esc((GOALS[ap.kind] || GOALS.fit).n)}</span></p>${planDaysHTML(ap, false).replace('<div class="week">', '<div class="week" style="padding:0">')}` : '<p class="hint">Noch kein Plan angelegt.</p>'}</div>
+    <div class="sec"><h2>Aktiver Plan ${own ? '<button class="btn sm" data-act="go" data-v="plan">Pläne</button>' : ''}</h2>${ap ? `<p style="margin:-4px 0 10px"><span class="tag yel" style="font-size:15px">${esc(ap.name)}</span> <span class="tag">${esc((GOALS[ap.kind] || GOALS.fit).n)}</span> <span class="tag">${ap.flex ? 'flexibel' : 'fest'}</span></p>${ap.flex ? (() => { const m = logMap(id); return `<p class="hint" style="margin-bottom:8px">Flexibler Plan: Skips verschieben die Trainings. So sieht die Woche gerade aus:</p><div class="list">${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(tk, i), p = planFor(u, k, m); return `<div class="row" style="cursor:default;${i === 0 ? 'font-weight:700' : ''}"><span class="rank" style="font-size:16px;width:64px;text-align:left">${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : WD[wd(k)] + ' ' + fmtDate(k)}</span><span class="grow"><b>${p ? esc(p.title || 'Training') : '<span class="mute">Ruhetag</span>'}</b>${p && p.items && p.items.length ? `<span>${esc(p.items.map(x => x.n + (x.w ? ' ' + fmtKg(Number(x.w)) : '')).join(' · '))}</span>` : ''}</span></div>`; }).join('')}</div>`; })() : planDaysHTML(ap, false).replace('<div class="week">', '<div class="week" style="padding:0">')}` : '<p class="hint">Noch kein Plan angelegt.</p>'}</div>
     <div class="sec"><h2>Fortschritt <small>erster Satz → bester Satz</small></h2>${prog.length ? `<div>${prog.slice(0, 12).map(x => `<div class="pr"><span><b class="prn">${esc(x.n)}</b><br><span class="small mute">Start ${fmtDate(x.f.d || tk)}: ${x.f.w ? setTxt(x.f) : esc(x.f.r) + ' Wdh.'}</span></span><span style="text-align:right"><b>${x.b.w ? setTxt(x.b) : esc(x.b.r) + ' Wdh.'}</b>${x.imp > 0.001 ? '<br><span class="tag grn">gesteigert</span>' : ''}</span></div>`).join('')}</div>` : `<p class="hint">${own ? 'Sobald du eincheckst und deine Sätze einträgst, siehst du hier, wie du dich bei jeder Übung steigerst.' : 'Noch keine Übungen eingetragen.'}</p>`}</div>
     <div class="sec"><h2>Verlauf</h2>
       <div class="box"><b>Level</b>${trend(oh, x => esc(x.v), 'Wir speichern das Level jeden Tag, an dem es sich ändert. Ab der zweiten Änderung siehst du hier die Kurve.')}</div>
@@ -1066,7 +1084,7 @@ function lastSets() {
 function startCheckin() {
   const u = me(), tk = today(), m = logMap(S.uid);
   if (m[tk] && m[tk].status === 'done') return toast('Heute schon eingecheckt. Morgen wieder.');
-  const p = planFor(u, tk) || { title: 'Freies Training', items: [] }, last = lastSets();
+  const p = planFor(u, tk, m) || { title: 'Freies Training', items: [] }, last = lastSets();
   const items = (p.items || []).map(it => { const ls = last[String(it.n).toLowerCase().trim()]; return { n: it.n, last: ls ? setSummary({ sets: ls }) : '', sets: Array.from({ length: clamp(Number(it.s) || 3, 1, 10) }, (_, i) => ({ w: String((ls && ls[i] ? ls[i].w : it.w) || ''), r: String(num(ls && ls[i] ? ls[i].r : it.r) || '') })) }; });
   if (!items.length) items.push({ n: '', sets: [{ w: '', r: '' }] });
   S.ci = { title: p.title || 'Training', items, km: '', min: '', note: '', photo: null, blob: null, verified: false, busy: false, chal: challengeFor(u, tk) };
@@ -1122,6 +1140,7 @@ function sheetSkip() {
   return `${sheetHead('Heute skippen?', 'Deine Freunde sehen, dass du skippst und warum.')}
     <div class="chips">${REASONS.map(([k, l]) => `<button class="chip" data-act="skip-reason" data-v="${k}" aria-pressed="${s.reason === k}">${l}</button>`).join('')}</div>
     ${s.reason === 'lazy' ? '<p class="err">Ehrlich, aber „Keine Lust“ kostet extra Level.</p>' : ''}
+    ${(() => { const ap = activePlan(me()), p = planFor(me(), today(), logMap(S.uid)); return ap && ap.flex && p ? `<p class="box" style="padding:10px 12px">Dein Plan ist flexibel: ${esc(p.title || 'Das Training')} rutscht auf morgen, der Rest der Woche einen Tag nach hinten.</p>` : ap ? `<p class="hint">Dein Plan ist fest: ${esc((p && p.title) || 'Das Training')} fällt heute aus, morgen geht's normal weiter.</p>` : ''; })()}
     <label class="f">Kurz erklären <span class="hint">optional</span><textarea id="skip-note" maxlength="200" placeholder="z. B. Fieber seit gestern">${esc(s.note || '')}</textarea></label>
     <div class="btns"><button class="btn" data-act="close">Doch nicht</button><button class="btn pri" data-act="skip-save" ${s.reason ? '' : 'disabled'}>Skip posten</button></div>`;
 }
@@ -1254,7 +1273,7 @@ document.addEventListener('click', async ev => {
   if (act === 'skip-open') return openSheet('skip', { reason: '', note: '' });
   if (act === 'skip-reason') { S.sheet.reason = v; S.sheet.note = ($('#skip-note') || {}).value || ''; return renderSheet(); }
   if (act === 'skip-save') {
-    const tk = today(), p = planFor(me(), tk), s = S.sheet;
+    const tk = today(), p = planFor(me(), tk, logMap(S.uid)), s = S.sheet;
     const log = { date: tk, status: 'skip', title: (p && p.title) || 'Training', reason: s.reason, note: (($('#skip-note') || {}).value || '').trim().slice(0, 200), ts: Date.now() };
     try { await store.saveLog(log); closeSheet(); toast('Skip gepostet. Morgen wieder.'); } catch (e) { toast(errMsg(e)); }
     return;
@@ -1287,6 +1306,7 @@ document.addEventListener('click', async ev => {
     if (await savePlans(P => { P.plans.push({ id, name: e.name, kind: e.kind, days: clone(TPL[e.tpl].plan) }); if (!P.active || !P.plans.some(x => x.id === P.active)) { P.active = id; P.hist.push({ d: today(), id }); first = true; } }, first ? `„${e.name}“ ist jetzt dein aktiver Plan.` : `„${e.name}“ angelegt.`)) { closeSheet(); S.planOpen = id; go('plan'); }
     return;
   }
+  if (act === 'plan-flex') { const f = a.dataset.f === '1'; await savePlans(P => { const pl = P.plans.find(x => x.id === v); if (pl && !!pl.flex !== f) { pl.flex = f; pl.flexSince = f ? today() : ''; } }, f ? 'Flexibel: Skips verschieben ab jetzt den Plan.' : 'Fest: Trainings bleiben an ihren Wochentagen.'); return; }
   if (act === 'plan-activate') { const pl = plansOf(me()).plans.find(x => x.id === v); await savePlans(P => { P.active = v; P.hist = P.hist.filter(x => x.d !== today()); P.hist.push({ d: today(), id: v }); }, `„${pl ? pl.name : 'Plan'}“ ist jetzt aktiv.`); return; }
   if (act === 'pdel-open') return openSheet('pdel', { id: v });
   if (act === 'pdel-save') { if (await savePlans(P => { P.plans = P.plans.filter(x => x.id !== v); if (P.active === v) { P.active = P.plans[0] ? P.plans[0].id : null; if (P.active) { P.hist = P.hist.filter(x => x.d !== today()); P.hist.push({ d: today(), id: P.active }); } } }, 'Plan gelöscht.')) { closeSheet(); S.planOpen = null; render(); } return; }
