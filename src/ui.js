@@ -45,6 +45,44 @@ const TPL = {
   empty: { k: '', n: 'Leer starten', d: 'Alles Ruhetage. Du trägst selbst ein.', plan: { 1: RD, 2: RD, 3: RD, 4: RD, 5: RD, 6: RD, 7: RD } }
 };
 
+// ---------- KFA-Beispiele (eigene Illustrationen) ----------
+const BF_LV = {
+  m: [[8, '6–9 %', 'Jeder Bauchmuskel klar sichtbar, Adern am Bauch. Wettkampf-Form.'], [12, '10–14 %', 'Sixpack sichtbar, schmale Taille. Sehr sportlich.'], [17, '15–19 %', 'Flacher Bauch, Bauchmuskeln nur bei gutem Licht.'], [22, '20–24 %', 'Weicher Bauch, kein Sixpack, leichte Hüftpolster.'], [27, '25–30 %', 'Deutlicher Bauch, Taille so breit wie die Brust.'], [34, 'über 30 %', 'Viel Bauchfett, Fettfalten auch im Stehen.']],
+  f: [[16, '14–17 %', 'Bauchmuskeln sichtbar, sehr athletisch.'], [20, '18–22 %', 'Fit und straff, Bauch flach, leichte Linien.'], [25, '23–27 %', 'Schlank, weiche Rundungen, keine Bauchmuskeln.'], [30, '28–32 %', 'Weicher Bauch, rundere Hüften und Oberschenkel.'], [35, '33–38 %', 'Deutlicher Bauch, breitere Taille.'], [41, 'über 38 %', 'Viel Bauch- und Hüftfett.']]
+};
+function torsoSVG(L, sex) {
+  const f = sex === 'f', cx = 60;
+  const hw = f ? 22 + L * 5.2 : 25 + L * 5.4, hh = f ? 37 + L * 4.4 : 31 + L * 4.2, sw = f ? 41 : 49 - (L > 3 ? 0 : 0), ax = f ? 36 : 41;
+  const wy = 96, bulge = L * 2.2;
+  const side = s => {
+    const X = x => cx + s * x;
+    return `${X(sw)} 24 C ${X(sw + 4)} 30 ${X(ax + 3)} 38 ${X(ax)} 44 C ${X(ax - 1)} 62 ${X(hw + bulge * .4)} ${wy - 14} ${X(hw)} ${wy} C ${X(hw + bulge)} ${wy + 14} ${X(hh + 1)} 118 ${X(hh)} 140`;
+  };
+  const rs = side(1), ls = side(-1).split(' ');
+  // build closed outline: neck -> right side -> bottom -> left side reversed -> neck
+  const outline = `M ${cx - 9} 8 L ${cx + 9} 8 C ${cx + 12} 16 ${cx + 30} 18 ${rs} L ${cx - hh} 140 ${(() => { const X = x => cx - x; return `C ${X(hh + 1)} 118 ${X(hw + bulge)} ${wy + 14} ${X(hw)} ${wy} C ${X(hw + bulge * .4)} ${wy - 14} ${X(ax - 1)} 62 ${X(ax)} 44 C ${X(ax + 3)} 38 ${X(sw + 4)} 30 ${X(sw)} 24`; })()} C ${cx - 30} 18 ${cx - 12} 16 ${cx - 9} 8 Z`;
+  const absO = (f ? [.55, .32, .1, 0, 0, 0] : [.8, .6, .28, .08, 0, 0])[L];
+  const pecO = f ? 0 : [.75, .6, .45, .3, .25, .2][L];
+  const obl = (f ? [.35, .15, 0, 0, 0, 0] : [.6, .3, .1, 0, 0, 0])[L];
+  const aw = 7.5 + L * .6;
+  let abs = '';
+  if (absO > 0) {
+    for (let r = 0; r < 3; r++) for (const s of [-1, 1]) abs += `<rect x="${cx + (s < 0 ? -aw - 1.2 : 1.2)}" y="${60 + r * 12}" width="${aw}" height="10" rx="3.5" fill="none" stroke="#6b4a33" stroke-opacity="${absO}" stroke-width="1.3"/>`;
+    abs += `<path d="M ${cx} 58 L ${cx} 112" stroke="#6b4a33" stroke-opacity="${absO}" stroke-width="1.2"/>`;
+    abs += `<path d="M ${cx - aw} 98 Q ${cx} 118 ${cx + aw} 98" fill="none" stroke="#6b4a33" stroke-opacity="${absO * .8}" stroke-width="1.2"/>`;
+  }
+  if (obl > 0) for (const s of [-1, 1]) abs += `<path d="M ${cx + s * (aw + 5)} 70 Q ${cx + s * (hw - 2)} 84 ${cx + s * (aw + 8)} 108" fill="none" stroke="#6b4a33" stroke-opacity="${obl}" stroke-width="1.2"/>`;
+  if (L === 0 && !f) abs += `<path d="M ${cx - 4} 116 q -3 8 -1 14 M ${cx + 5} 117 q 2 7 0 13" fill="none" stroke="#5a7fa8" stroke-opacity=".55" stroke-width="1"/>`;
+  const pecY = f ? 0 : 54 + (L >= 4 ? (L - 3) * 4 : 0);
+  const pecs = pecO > 0 ? [-1, 1].map(s => `<path d="M ${cx + s * 2} ${pecY - 2} Q ${cx + s * 14} ${pecY + 6} ${cx + s * (ax - 6)} ${pecY - 8}" fill="none" stroke="#6b4a33" stroke-opacity="${pecO}" stroke-width="1.4"/>`).join('') : '';
+  const fold = L >= 3 ? `<path d="M ${cx - hw + 8} ${110 + L} Q ${cx} ${124 + L * 2} ${cx + hw - 8} ${110 + L}" fill="none" stroke="#6b4a33" stroke-opacity="${.18 + (L - 3) * .14}" stroke-width="1.6"/>` : '';
+  const handles = L >= 3 ? [-1, 1].map(s => `<path d="M ${cx + s * (hw - 3)} ${wy + 4} q ${s * 3} 7 ${s * 0} 14" fill="none" stroke="#6b4a33" stroke-opacity="${.12 + (L - 3) * .1}" stroke-width="1.3"/>`).join('') : '';
+  const navel = `<ellipse cx="${cx}" cy="${101 + L}" rx="1.6" ry="${2 + L * .3}" fill="#6b4a33" fill-opacity=".55"/>`;
+  const bra = f ? `<path d="M ${cx - ax + 3} 46 Q ${cx - 18} 40 ${cx} 50 Q ${cx + 18} 40 ${cx + ax - 3} 46 L ${cx + ax - 2} ${62 + L} Q ${cx} ${66 + L * 1.5} ${cx - ax + 2} ${62 + L} Z" fill="#1d2023"/><path d="M ${cx - 24} 46 L ${cx - 26} 26 M ${cx + 24} 46 L ${cx + 26} 26" stroke="#1d2023" stroke-width="3"/>` : '';
+  const shorts = `<path d="M ${cx - hh - 2} 136 L ${cx + hh + 2} 136 L ${cx + hh + 4} 150 L ${cx - hh - 4} 150 Z" fill="#1d2023"/><rect x="${cx - hh - 2}" y="134" width="${2 * hh + 4}" height="4" fill="#e0301e"/>`;
+  return `<svg viewBox="0 0 120 150" class="torso" aria-hidden="true"><defs><linearGradient id="sk${L}${sex}" x1="0" x2="1"><stop offset="0" stop-color="#c99673"/><stop offset=".45" stop-color="#e6bc98"/><stop offset="1" stop-color="#bd8a68"/></linearGradient></defs><path d="${outline}" fill="url(#sk${L}${sex})" stroke="#8a5f43" stroke-width="1"/>${pecs}${abs}${fold}${handles}${navel}${bra}${shorts}</svg>`;
+}
+
 // ---------- helpers ----------
 function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 const imgOk = u => typeof u === 'string' && ((u.startsWith(SUPABASE_URL + '/storage/v1/object/') && !/["'<>\s]/.test(u)) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u));
@@ -459,7 +497,7 @@ function blankForm(u) {
 function bodyFields(p, f) {
   return `<div class="stack"><div><p class="f" style="font-weight:600;font-size:14px;margin-bottom:6px">Dein Körperziel</p><div class="chips">${Object.entries(DIRS).map(([v, l]) => `<button class="chip" data-act="bind" data-p="${p}" data-b="dir" data-v="${v}" aria-pressed="${f.dir === v}">${l}</button>`).join('')}</div><p class="hint" style="margin-top:6px">Bewegt sich dein Gewicht in diese Richtung, steigt dein Level.</p></div><div><p class="f" style="font-weight:600;font-size:14px;margin-bottom:6px">Geschlecht</p><div class="chips">${[['m', 'Männlich'], ['f', 'Weiblich']].map(([v, l]) => `<button class="chip" data-act="bind" data-p="${p}" data-b="sex" data-v="${v}" aria-pressed="${f.sex === v}">${l}</button>`).join('')}</div></div>
     <div class="grid3"><label class="f">Alter<input id="${p}-age" type="number" inputmode="numeric" data-p="${p}" data-b="age" value="${esc(f.age)}" placeholder="J."></label><label class="f">Größe<input id="${p}-h" type="number" inputmode="numeric" data-p="${p}" data-b="h" value="${esc(f.h)}" placeholder="cm"></label><label class="f">Gewicht<input id="${p}-w" type="number" inputmode="decimal" data-p="${p}" data-b="w" value="${esc(f.w)}" placeholder="kg"></label></div>
-    <label class="f">Körperfettanteil in % <span class="hint">optional, falls du ihn kennst (Waage, Caliper, Gefühl)</span><input id="${p}-bf" type="number" inputmode="decimal" data-p="${p}" data-b="bf" value="${esc(f.bf)}" placeholder="z. B. 18"></label>
+    <div class="f"><label for="${p}-bf" style="font-weight:600;font-size:14px">Körperfettanteil in % <span class="hint">optional</span></label><div class="bfrow"><input id="${p}-bf" type="number" inputmode="decimal" data-p="${p}" data-b="bf" value="${esc(f.bf)}" placeholder="z. B. 18"><button class="btn" data-act="bf-guide" data-p="${p}">Beispiele ansehen</button></div><span class="hint">Weißt du nicht? Schau dir die Beispiele an und such dir aus, wo du ungefähr stehst.</span></div>
     <details ${f.waist ? 'open' : ''}><summary class="small" style="cursor:pointer;font-weight:600">KFA unbekannt? Mit Maßband genauer schätzen</summary><div class="grid3" style="margin-top:10px"><label class="f">Bauch<input id="${p}-waist" type="number" inputmode="decimal" data-p="${p}" data-b="waist" value="${esc(f.waist)}" placeholder="cm"></label><label class="f">Hals<input id="${p}-neck" type="number" inputmode="decimal" data-p="${p}" data-b="neck" value="${esc(f.neck)}" placeholder="cm"></label><label class="f">Hüfte<input id="${p}-hip" type="number" inputmode="decimal" data-p="${p}" data-b="hip" value="${esc(f.hip)}" placeholder="cm"></label></div><p class="hint" style="margin-top:6px">Bauch auf Nabelhöhe, Hals unter dem Kehlkopf. Hüfte nur für Frauen nötig.</p></details>
     <p class="hint" id="${p}-blive">${bodyLive(f)}</p></div>`;
 }
@@ -520,7 +558,7 @@ function renderSheet() {
   const r = $('#sheetRoot');
   if (!S.sheet) { r.innerHTML = ''; document.body.style.overflow = ''; return; }
   const ae = document.activeElement, id = ae && r.contains(ae) && ae.id, ss = id && ae.selectionStart, se = id && ae.selectionEnd, sc = $('.sheet', r) ? $('.sheet', r).scrollTop : 0;
-  const t = S.sheet.type, body = t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : sheetLevel();
+  const t = S.sheet.type, body = t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : t === 'bf' ? sheetBf() : sheetLevel();
   r.innerHTML = `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><div class="grab"></div>${body}</div></div>`;
   document.body.style.overflow = 'hidden';
   $('.sheet', r).scrollTop = sc;
@@ -649,6 +687,14 @@ function sheetDelete() {
   if (d.step === 1) return `${sheetHead('Konto löschen')}<p>Gib zur Sicherheit dein Passwort ein.</p><label class="f">Passwort<input id="del-pw" type="password" autocomplete="current-password"></label>${d.err ? `<p class="err" role="alert">${esc(d.err)}</p>` : ''}<div class="btns"><button class="btn" data-act="close">Abbrechen</button><button class="btn pri" data-act="del-check" ${d.busy ? 'disabled' : ''}>${d.busy ? 'Prüft…' : 'Weiter'}</button></div>`;
   return `${sheetHead('Wirklich löschen?')}<div class="box" style="border-color:var(--red)"><p><b>Das kann man nicht rückgängig machen.</b></p><p>Gelöscht werden dein Profil, deine Pläne, alle Check-ins und Skips, deine Fotos und alle Freundschaften. Deine Freunde sehen dich danach nicht mehr.</p></div>${d.err ? `<p class="err" role="alert">${esc(d.err)}</p>` : ''}<div class="btns"><button class="btn" data-act="close">Abbrechen</button><button class="btn pri" data-act="del-do" ${d.busy ? 'disabled' : ''}>${d.busy ? 'Löscht…' : 'Endgültig löschen'}</button></div>`;
 }
+function sheetBf() {
+  const g = S.sheet, sex = g.sex === 'f' ? 'f' : 'm', cur = num(S[g.p] && S[g.p].bf);
+  return `${sheetHead('Wo stehst du ungefähr?', 'Tipp auf das Bild, das dir am ähnlichsten ist.')}
+    <div class="chips"><button class="chip" data-act="bf-sex" data-v="m" aria-pressed="${sex === 'm'}">Männer</button><button class="chip" data-act="bf-sex" data-v="f" aria-pressed="${sex === 'f'}">Frauen</button></div>
+    <div class="bfgrid">${BF_LV[sex].map(([v, r, d], L) => `<button class="bfcard ${cur && Math.abs(cur - v) < 3 ? 'on' : ''}" data-act="bf-pick" data-v="${v}">${torsoSVG(L, sex)}<b>${r}</b><span>${d}</span></button>`).join('')}</div>
+    <p class="hint">Grobe Orientierung mit gezeichneten Beispielen. Genauer geht's mit einer Körperfettwaage, einem Caliper oder der Maßband-Methode unter dem Feld. Die Illustrationen zeigen Bauch und Taille, wo sich Fett zuerst zeigt.</p>
+    <button class="btn wide" data-act="bf-back">Zurück</button>`;
+}
 function sheetLevel() {
   const id = S.sheet.id, u = S.users[id], full = canSee(id), st = full ? computeStats(u, S.logs[id] || []) : statsOf(id), own = id === S.uid;
   const row = (l, v, col) => `<div class="pr" style="border:0;padding:4px 0"><span>${l}</span><b style="${col ? `color:${col}` : ''}">${v}</b></div>`;
@@ -771,6 +817,16 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (act === 'level-open') return openSheet('level', { id: v });
+  if (act === 'bf-guide') { const p = a.dataset.p, st = S[p]; if (!st) return; const bfIn = $(`#${p}-bf`); if (bfIn) st.bf = bfIn.value; S.bfPrev = S.sheet; S.sheet = null; return openSheet('bf', { p, sex: st.sex || 'm' }); }
+  if (act === 'bf-sex') { S.sheet.sex = v; return renderSheet(); }
+  if (act === 'bf-pick' || act === 'bf-back') {
+    const p = S.sheet.p, st = S[p];
+    if (act === 'bf-pick' && st) { st.bf = String(v); st.err = ''; }
+    S.sheet = S.bfPrev || null; S.bfPrev = null; renderSheet();
+    if (p === 'ob') render();
+    if (act === 'bf-pick') toast(`KFA ${v} % eingetragen. Du kannst ihn noch anpassen.`);
+    return;
+  }
   if (act === 'lg-mode') { S.lg = { ...blankLg(v), email: S.lg ? S.lg.email : '' }; return render(); }
   if (act === 'logout') { S.lg = blankLg(); await sb.auth.signOut(); window.scrollTo(0, 0); return toast('Du bist ausgeloggt.'); }
   if (act === 'del-open') { S.del = { step: 1, err: '', busy: false }; return openSheet('del'); }

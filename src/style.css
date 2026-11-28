@@ -270,3 +270,12 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .plan-card .t span{font-size:14px;color:var(--mute)}
 .btn.danger{color:var(--redt);border-color:color-mix(in srgb,var(--red) 40%,var(--line))}
 .row[aria-pressed=true]{background:color-mix(in srgb,var(--grn) 10%,transparent)}
+/* KFA-Beispiele */
+.bfrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.bfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.bfcard{display:grid;gap:4px;justify-items:center;text-align:center;padding:10px 8px 12px;border-radius:14px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.bfcard .torso{width:100%;max-width:150px;height:auto;aspect-ratio:120/150;border-radius:10px;background:var(--sur)}
+.bfcard b{font:800 20px/1.1 var(--cond)}
+.bfcard span{font-size:13px;color:var(--mute);line-height:1.35}
+.bfcard.on{border:2px solid var(--red)}
+.bfcard:hover{background:var(--sur)}
