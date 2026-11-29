@@ -473,7 +473,7 @@ function shell() {
   const un = unreadCount(), ap0 = activePlan(u), noPlan = !ap0 || !trainDays(ap0);
   return `<header class="top"><div class="logo"><img class="logo-img" src="logo-mark.png" alt="">NOSKIP</div>
     <div class="top-r"><button class="bell" data-act="go" data-v="notif" ${S.view === 'notif' ? 'aria-current="page"' : ''} aria-label="Mitteilungen${un ? `, ${un} neu` : ''}">${svg('bell')}${un ? `<i>${un > 9 ? '9+' : un}</i>` : ''}</button>
-    <button class="back" data-act="go" data-v="profile" aria-label="Mein Profil, Level ${st.ovr}">${ovrChip(st.ovr)}${avatar(u, 's')}</button></div></header>
+    <button class="back" data-act="menu-open" aria-label="Menü öffnen, Level ${st.ovr}" aria-haspopup="dialog">${ovrChip(st.ovr)}${avatar(u, 's')}</button></div></header>
     ${S.netNote ? `<p class="note">${esc(S.netNote)}</p>` : ''}
     <main id="main">${main}</main>
     <nav class="tabbar" aria-label="Navigation">${nav.map(([v, ic, l]) => v === 'ci'
@@ -598,6 +598,29 @@ function cmPreview(key) {
 const postOf = key => { const [o, d] = key.split('|'); return (S.logs[o] || []).find(x => x.date === d) || null; };
 const dayWord = d => d === today() ? 'heute' : d === addDays(today(), -1) ? 'gestern' : `vom ${fmtDate(d)}`;
 const EMO = ['🔥', '💪', '👏', '😂', '😮', '💯', '👀'];
+// ---------- Seitenmenü (oben rechts) ----------
+function sheetMenu() {
+  const u = me(), st = statsOf(S.uid), pn = S.sheet.panel || 'main';
+  const it = (act, ic, label, sub = '', extra = '') => `<button class="mi" data-act="${act}"${extra}><span class="mi-ic">${ic}</span><span class="mi-t"><b>${label}</b>${sub ? `<span>${sub}</span>` : ''}</span><span class="mute" aria-hidden="true">›</span></button>`;
+  if (pn === 'konto') return `<div class="dr-h"><button class="back" data-act="menu-main">${svg('left')}<span>Menü</span></button><button class="x" data-act="close" aria-label="Menü schließen">×</button></div>
+    <h2 class="dr-title">Konto</h2>
+    <div class="list"><div class="row" style="cursor:default"><span class="grow"><b>E-Mail</b><span>${esc(S.email || '–')}</span></span></div>${pushRow()}</div>
+    <div class="mlist">${it('pw-open', '🔑', 'Passwort ändern')}${it('logout', '🚪', 'Ausloggen')}</div>
+    <button class="btn ghost wide danger" data-act="del-open">Konto löschen</button>
+    <p class="hint" style="text-align:center">App-Version ${esc(APP_VERSION)}</p>`;
+  return `<div class="dr-h"><span></span><button class="x" data-act="close" aria-label="Menü schließen">×</button></div>
+    <button class="dr-me" data-act="menu-profile">${avatar(u)}<span class="dr-n"><b>${esc(nameOf(u))}</b><span>@${esc(u.username)}</span></span>${ovrChip(st.ovr)}</button>
+    <div class="mlist">
+      ${it('prof-open', '✏️', 'Profil bearbeiten', 'Bild, Name, Bio, Sportart')}
+      ${it('body-open', '⚖️', 'Körper & Ziel', 'Größe, Gewicht, KFA, Ziel')}
+    </div>
+    <div class="mlist">
+      ${it('share-open', svg('share'), 'Karte teilen', 'Als Insta-Story')}
+      ${it('invite-open', svg('qr'), 'Freunde einladen', 'Link und QR-Code')}
+      ${it('level-open', '📈', 'Wie zählt das Level?', '', ` data-v="${esc(S.uid)}"`)}
+    </div>
+    <div class="mlist">${it('menu-konto', '⚙️', 'Konto', 'E-Mail, Push, Passwort, Ausloggen')}</div>`;
+}
 function sheetPost() {
   const key = S.sheet.key, [id] = key.split('|'), l = postOf(key), u = S.users[id];
   if (!l || !u) return `${sheetHead('Beitrag')}<p class="hint">Der Beitrag ist nicht mehr da.</p>`;
@@ -819,7 +842,7 @@ function notifHTML(n, fresh) {
 const UPDATES = [
   'Sus-Knopf 🤨: Freunde können ein Training anzweifeln. Ab 2 Stimmen werden die XP eingefroren, mit Nachweis-Foto kannst du dich verteidigen. Nach 48 Std. zählt es sonst als Fake.',
   'Anstupsen 👉: Freunde, die heute noch trainieren müssen, auf ihrem Profil anstupsen',
-  'Profil neu mit Tabs: Übersicht, Fortschritt, Kalender',
+  'Neues Profildesign mit Menüleiste',
   'Deine Spielerkarte als Insta-Story teilen',
   'Freunde einladen per Link und QR-Code',
   'Level-Up-Animation, wenn du aufsteigst',
@@ -925,8 +948,7 @@ function viewProfile(id) {
   const head = `${own ? '' : `<div class="pad"><button class="back" data-act="back">${svg('left')}<span>Zurück</span></button></div>`}
     <section class="phead"><div class="cardcol">${cardHTML(u, st)}${vis ? xpBar(st) : ''}</div><div class="pinfo"><h1>${esc(nameOf(u))}</h1><p class="mute">@${esc(u.username)}${u.demo ? ' · Beispiel' : ''}</p>${u.bio ? `<p>${esc(u.bio)}</p>` : ''}
       <div class="facts"><span class="tag">${esc(u.goal === 'other' && u.goalText ? u.goalText : (GOALS[u.goal] || GOALS.fit).n)}</span>${vis && age ? `<span class="tag">${age} J.</span>` : ''}${vis && b.h ? `<span class="tag">${esc(b.h)} cm</span>` : ''}${vis && b.w ? `<span class="tag">${fmtKg(Number(b.w))}</span>` : ''}${vis && bf ? `<span class="tag">KFA ${bf.est ? '~' : ''}${String(bf.v).replace('.', ',')} %</span>` : ''}${vis && b.dir ? `<span class="tag">Ziel: ${esc(DIRS[b.dir] || '')}</span>` : ''}<span class="tag">${tierName(st.ovr)}</span></div>
-      <div class="btns">${own ? '<button class="btn sm" data-act="prof-open">Profil bearbeiten</button><button class="btn sm" data-act="body-open">Körper & Ziel</button>' : rel + nudgeBtn(id)}</div>
-      <div class="btns">${own ? `<button class="btn sm pri" data-act="share-open">${svg('share')} Karte teilen</button><button class="btn sm" data-act="invite-open">${svg('qr')} Freunde einladen</button>` : ''}<button class="btn sm ghost" data-act="level-open" data-v="${esc(id)}">Wie zählt das Level?</button></div></div></section>`;
+      ${own ? '' : `<div class="btns">${rel + nudgeBtn(id)}</div><div class="btns"><button class="btn sm ghost" data-act="level-open" data-v="${esc(id)}">Wie zählt das Level?</button></div>`}</div></section>`;
   if (!vis) return head + `<div class="empty" style="margin-top:16px"><h3>Nur für Freunde</h3><p class="mute">Wenn ihr euch gegenseitig addet, siehst du Plan, Gewichte, Skips und Fortschritt.</p></div>`;
   const L = S.logs[id] || [], tk = today(), since = addDays(tk, -27), plan = u.plan || {};
   const skips = L.filter(l => l.status === 'skip').slice(0, 5);
@@ -950,7 +972,7 @@ function viewProfile(id) {
     <div class="infoline">${info('stats')}<span>Was bedeuten die Zahlen?</span></div></div>
     <div class="sec"><h2>Aktiver Plan ${own ? '<button class="btn sm" data-act="go" data-v="plan">Pläne</button>' : ''}</h2>${ap ? `<p style="margin:-4px 0 10px"><span class="tag yel" style="font-size:15px">${esc(ap.name)}</span> <span class="tag">${esc((GOALS[ap.kind] || GOALS.fit).n)}</span> <span class="tag">${ap.flex ? 'flexibel' : 'fest'}</span></p>${ap.flex ? (() => { const m = logMap(id); return `<div class="list">${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(tk, i), p = planFor(u, k, m); return `<div class="row" style="cursor:default;${i === 0 ? 'font-weight:700' : ''}"><span class="rank" style="font-size:16px;width:64px;text-align:left">${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : WD[wd(k)] + ' ' + fmtDate(k)}</span><span class="grow"><b>${p ? esc(p.title || 'Training') : '<span class="mute">Ruhetag</span>'}</b>${p && p.items && p.items.length ? `<span>${esc(p.items.map(x => x.n + (x.w ? ' ' + fmtKg(Number(x.w)) : '')).join(' · '))}</span>` : ''}</span></div>`; }).join('')}</div>`; })() : planDaysHTML(ap, false).replace('<div class="week">', '<div class="week" style="padding:0">')}` : '<p class="hint">Noch kein Plan angelegt.</p>'}</div>
     <div class="sec"><h2>Letzte Skips</h2>${skips.length ? `<div class="list">${skips.map(l => `<div class="row" style="cursor:default"><span class="grow"><b>${WDL[wd(l.date)]}, ${fmtDate(l.date)} · ${esc(l.title || 'Training')}</b>${l.note ? `<span>„${esc(l.note)}“</span>` : ''}</span><span class="tag ${l.reason === 'lazy' ? 'red' : 'yel'}">${esc(reasonName(l.reason))}</span></div>`).join('')}</div>` : '<p class="hint">Keine Skips. Respekt.</p>'}</div>`;
-  return head + tabBar + content + `${own ? `<div class="sec"><h2>Konto</h2><div class="list"><div class="row" style="cursor:default"><span class="grow"><b>E-Mail</b><span>${esc(S.email || '–')}</span></span></div>${pushRow()}</div><div class="btns" style="margin-top:12px"><button class="btn" data-act="pw-open">Passwort ändern</button><button class="btn dark" data-act="logout">Ausloggen</button></div><button class="btn ghost wide danger" style="margin-top:10px" data-act="del-open">Konto löschen</button><p class="hint" style="margin-top:12px;text-align:center">App-Version ${esc(APP_VERSION)}</p></div>` : ''}`;
+  return head + tabBar + content + ``;
 }
 function blankForm(u) {
   const b = (u && u.body) || {};
@@ -1032,8 +1054,8 @@ function renderSheet() {
   const r = $('#sheetRoot');
   if (!S.sheet) { r.innerHTML = ''; document.body.style.overflow = ''; return; }
   const ae = document.activeElement, id = ae && r.contains(ae) && ae.id, ss = id && ae.selectionStart, se = id && ae.selectionEnd, sc = $('.sheet', r) ? $('.sheet', r).scrollTop : 0;
-  const t = S.sheet.type, body = t === 'cm' ? sheetComments() : t === 'post' ? sheetPost() : t === 'share' ? sheetShare() : t === 'invite' ? sheetInvite() : t === 'invited' ? sheetInvited() : t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : t === 'bf' ? sheetBf() : t === 'info' ? sheetInfo() : sheetLevel();
-  r.innerHTML = `<div class="scrim" data-act="scrim"><div class="sheet${t === 'cm' ? ' cm-sheet' : ''}" role="dialog" aria-modal="true" tabindex="-1"><div class="grab"></div>${body}</div></div>`;
+  const t = S.sheet.type, body = t === 'menu' ? sheetMenu() : t === 'cm' ? sheetComments() : t === 'post' ? sheetPost() : t === 'share' ? sheetShare() : t === 'invite' ? sheetInvite() : t === 'invited' ? sheetInvited() : t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : t === 'bf' ? sheetBf() : t === 'info' ? sheetInfo() : sheetLevel();
+  r.innerHTML = `<div class="scrim${t === 'menu' ? ' right' : ''}" data-act="scrim"><div class="sheet${t === 'cm' ? ' cm-sheet' : t === 'menu' ? ' drawer' : ''}" role="dialog" aria-modal="true" aria-label="${t === 'menu' ? 'Menü' : ''}" tabindex="-1">${t === 'menu' ? '' : '<div class="grab"></div>'}${body}</div></div>`;
   document.body.style.overflow = 'hidden';
   $('.sheet', r).scrollTop = sc;
   if (id) { const el = document.getElementById(id); if (el) { el.focus(); try { el.setSelectionRange(ss, se); } catch (e) { } } }
@@ -1347,6 +1369,9 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'cm-reply-x') { const k = a.dataset.k, d = S.cmDraft[k] || ''; S.cmReply[k] = null; S.cmDraft[k] = d.replace(/^@[a-z0-9._]+\s*/i, ''); return renderSheet(); }
   if (act === 'post-open') return openSheet('post', { key: v });
+  if (act === 'menu-open') return openSheet('menu', { panel: 'main' });
+  if (act === 'menu-konto' || act === 'menu-main') { S.sheet.panel = act === 'menu-konto' ? 'konto' : 'main'; return renderSheet(); }
+  if (act === 'menu-profile') { closeSheet(); return go('profile'); }
   if (act === 'share-open') { openSheet('share'); return prepShare(); }
   if (act === 'share-go') { const f = S.share && S.share.file; try { await navigator.share({ files: [f], title: 'NOSKIP' }); } catch (e) { if (e && e.name !== 'AbortError') toast('Teilen hat nicht geklappt. Speicher das Bild.'); } return; }
   if (act === 'invite-open') return openSheet('invite');
@@ -1492,6 +1517,7 @@ function render(reason) {
   if (id) { const el = document.getElementById(id); if (el) { el.focus(); try { el.setSelectionRange(ss, se); } catch (e) { } } }
   if (reason === 'data') window.scrollTo(0, y);
   if (S.view === 'ob' && S.ob && S.ob.step === 4) countUp();
+  if (S.sheet && S.sheet.type === 'menu') renderSheet();
 }
 function countUp() {
   const el = $('.fut.reveal .fut-ovr'); if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
