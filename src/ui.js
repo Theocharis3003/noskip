@@ -6,7 +6,7 @@ const SUPABASE_URL = 'https://ezlcdpbkfunphnisbqug.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_rlNE80gxCdEhyDoC1CFa6Q_6l0vSV0E';
 const VAPID_PUBLIC = 'BMZqDsPoECKpNvHms3WV2EbEMzsaQ4hfBV7kOV21FShY4YkVLBziGqebiEDvUpkR1PFw-5BMvXVunOsLgXHqCJM';
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-const S = { allLogs: {}, allLoading: {}, comments: {}, cmOpen: {}, cmDraft: {}, push: 'unknown', ready: false, uid: null, users: {}, logs: {}, view: 'feed', viewUser: null, sq: 'rank', search: '', sheet: null, memo: {} };
+const S = { allLogs: {}, allLoading: {}, comments: {}, clikes: {}, fts: {}, v4: true, cmDraft: {}, cmReply: {}, cmExp: {}, push: 'unknown', ready: false, uid: null, users: {}, logs: {}, view: 'feed', viewUser: null, sq: 'rank', search: '', sheet: null, memo: {} };
 
 const CHAL = {
   gym: ['Daumen hoch neben einer Hantel', 'Zeig 2 Finger vor einem Trainingsgerät', 'Foto von deiner schwersten Scheibe heute', 'Spiegel-Selfie mit Faust', 'Hand auf der Langhantelstange', 'Zeig 3 Finger, im Hintergrund das Gym', 'Deine Trinkflasche auf einer Hantelbank'],
@@ -31,7 +31,9 @@ const IC = {
   plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   plan: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   me: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-  left: '<path d="M15 5l-7 7 7 7"/>'
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  bell: '<path d="M6 9.5a6 6 0 0 1 12 0c0 5.5 2.5 7 2.5 7h-17S6 15 6 9.5zM10 20a2.2 2.2 0 0 0 4 0"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>'
 };
 const svg = (k, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
 
@@ -166,8 +168,9 @@ const store = {
     return queued('l' + date, async () => chk(await sb.from('logs').delete().eq('user_id', S.uid).eq('date', date)));
   },
   async follow(id) {
-    const u = S.users[S.uid]; u.following = [...new Set([...following(u), id])]; dataChanged();
+    const u = S.users[S.uid]; u.following = [...new Set([...following(u), id])]; S.fts[S.uid + '|' + id] = S.fts[S.uid + '|' + id] || Date.now(); dataChanged();
     await queued('f' + id, async () => chk(await sb.from('follows').upsert({ follower: S.uid, followee: id }, { onConflict: 'follower,followee', ignoreDuplicates: true })));
+    notify('follow', id);
     refresh();
   },
   async unfollow(id) {
@@ -179,20 +182,30 @@ const store = {
     const o = S.users[id]; if (o) o.following = following(o).filter(x => x !== S.uid); dataChanged();
     await queued('r' + id, async () => chk(await sb.from('follows').delete().eq('follower', id).eq('followee', S.uid)));
   },
-  async comment(key, text) {
-    const [owner, date] = key.split('|'), id = crypto.randomUUID(), row = { id, owner_id: owner, date, author_id: S.uid, text };
-    (S.comments[key] = S.comments[key] || []).push({ ...row, created_at: new Date().toISOString() }); dataChanged();
+  // parent = Kommentar, auf den geantwortet wird (Server macht daraus Thread + Empfänger)
+  async comment(key, text, parent, id = crypto.randomUUID()) {
+    const [owner, date] = key.split('|'), row = { id, owner_id: owner, date, author_id: S.uid, text };
+    const loc = { ...row, created_at: new Date().toISOString(), parent_id: null, reply_to: null };
+    if (parent && S.v4) { row.parent_id = parent.id; loc.parent_id = parent.parent_id || parent.id; loc.reply_to = parent.author_id; }
+    (S.comments[key] = S.comments[key] || []).push(loc); dataChanged();
     await queued('c' + id, async () => chk(await sb.from('comments').insert(row)));
     notify('comment', id);
   },
   async delComment(key, id) {
-    S.comments[key] = (S.comments[key] || []).filter(c => c.id !== id); dataChanged();
+    S.comments[key] = (S.comments[key] || []).filter(c => c.id !== id && c.parent_id !== id); dataChanged();
     await queued('c' + id, async () => chk(await sb.from('comments').delete().eq('id', id)));
+  },
+  async clike(cid) {
+    const m = S.clikes[cid] = S.clikes[cid] || {}, on = !m[S.uid];
+    if (on) m[S.uid] = Date.now(); else delete m[S.uid]; dataChanged();
+    await queued('k' + cid, async () => chk(on ? await sb.from('comment_likes').upsert({ user_id: S.uid, comment_id: cid }, { onConflict: 'user_id,comment_id', ignoreDuplicates: true }) : await sb.from('comment_likes').delete().eq('user_id', S.uid).eq('comment_id', cid)));
+    if (on) notify('clike', cid);
   },
   async hype(key) {
     const [owner, date] = key.split('|'), u = S.users[S.uid]; u.hypes = u.hypes || {};
     const on = !u.hypes[key]; if (on) u.hypes[key] = Date.now(); else delete u.hypes[key]; dataChanged();
     await queued('h' + key, async () => chk(on ? await sb.from('hypes').upsert({ user_id: S.uid, owner_id: owner, date }, { ignoreDuplicates: true }) : await sb.from('hypes').delete().eq('user_id', S.uid).eq('owner_id', owner).eq('date', date)));
+    if (on) notify('hype', key);
   }
 };
 async function uploadImg(bucket, blob) {
@@ -213,23 +226,29 @@ async function signPhotos(logs) {
 async function loadAll() {
   if (!S.uid || pending > 0) return;
   const uid = S.uid;
-  const [pr, fr] = await Promise.all([sb.from('profiles').select('*').limit(1000), sb.from('follows').select('follower,followee')]);
+  const [pr, fr] = await Promise.all([sb.from('profiles').select('*').limit(1000), sb.from('follows').select('follower,followee,created_at')]);
   chk(pr); chk(fr);
-  const users = {};
+  const users = {}, fts = {};
   for (const p of pr.data) users[p.id] = { uid: p.id, username: p.username, name: p.name, bio: p.bio, avatar: p.avatar_url, avatarHue: p.avatar_hue, goal: p.goal, goalText: p.goal_text, stats: p.stats || {}, following: [], hypes: {} };
-  for (const f of fr.data) if (users[f.follower]) users[f.follower].following.push(f.followee);
+  for (const f of fr.data) { if (users[f.follower]) users[f.follower].following.push(f.followee); fts[f.follower + '|' + f.followee] = Date.parse(f.created_at) || 0; }
   const prevUsers = S.users; S.users = users;
   const ids = [uid, ...friendsOf(uid)];
   S.users = prevUsers;
   const since = addDays(today(), -LOAD_DAYS);
-  const [dt, lg, hy, cm] = await Promise.all([
+  const since2 = addDays(today(), -POST_DAYS), CMC = 'id,owner_id,date,author_id,text,created_at';
+  const cmQ = cols => sb.from('comments').select(cols).in('owner_id', ids).gte('date', since2).order('created_at', { ascending: true }).limit(3000);
+  let [dt, lg, hy, cm, lk] = await Promise.all([
     sb.from('details').select('*').in('id', ids),
     sb.from('logs').select('*').in('user_id', ids).gte('date', since).order('date', { ascending: false }).limit(4000),
-    sb.from('hypes').select('user_id,owner_id,date,created_at').in('owner_id', ids).gte('date', addDays(today(), -21)),
-    sb.from('comments').select('id,owner_id,date,author_id,text,created_at').in('owner_id', ids).gte('date', addDays(today(), -21)).order('created_at', { ascending: true }).limit(3000)
+    sb.from('hypes').select('user_id,owner_id,date,created_at').in('owner_id', ids).gte('date', since2),
+    cmQ(CMC + ',parent_id,reply_to'),
+    sb.from('comment_likes').select('user_id,comment_id,created_at').in('owner_id', ids).gte('date', since2).limit(5000)
   ]);
   chk(dt); chk(lg); chk(hy);
+  // Update 4 noch nicht eingespielt? Dann ohne Antworten und Likes weiterlaufen.
+  const v4 = !cm.error && !lk.error; if (cm.error) cm = await cmQ(CMC);
   const cmts = {}; if (!cm.error) for (const c of cm.data || []) (cmts[`${c.owner_id}|${c.date}`] = cmts[`${c.owner_id}|${c.date}`] || []).push(c);
+  const clikes = {}; if (v4) for (const k of lk.data || []) (clikes[k.comment_id] = clikes[k.comment_id] || {})[k.user_id] = Date.parse(k.created_at) || 1;
   if (S.uid !== uid || pending > 0) return;
   for (const d of dt.data) if (users[d.id]) Object.assign(users[d.id], { body: d.body, lifts: d.lifts, run5k: d.run5k, plan: d.plan, planName: d.plan_name, hist: d.hist, weights: d.weights, ovrHist: d.ovr_hist, baseline: d.baseline, created: d.created });
   for (const h of hy.data) if (users[h.user_id]) users[h.user_id].hypes[`${h.owner_id}|${h.date}`] = Date.parse(h.created_at) || 1;
@@ -237,10 +256,10 @@ async function loadAll() {
   for (const r of lg.data) if (logs[r.user_id]) logs[r.user_id].push(fromLog(r));
   await signPhotos(Object.values(logs).flat());
   if (S.uid !== uid || pending > 0) return;
-  S.users = users; S.logs = logs; S.comments = cmts; S.loaded = true; S.netNote = null;
+  S.users = users; S.logs = logs; S.comments = cmts; S.clikes = clikes; S.fts = fts; S.v4 = v4; S.loaded = true; S.netNote = null;
   dataChanged();
 }
-const LOAD_DAYS = 120;
+const LOAD_DAYS = 120, POST_DAYS = 30;
 function logsAllTime(id) {
   const u = S.users[id], recent = S.logs[id] || [], cut = addDays(today(), -LOAD_DAYS + 1);
   if (!u || !u.created || u.created >= cut) return recent;
@@ -406,10 +425,13 @@ function shell() {
   else if (S.view === 'plan') main = viewPlan();
   else if (S.view === 'profile') main = viewProfile(S.uid);
   else if (S.view === 'user' && S.users[S.viewUser]) main = viewProfile(S.viewUser);
+  else if (S.view === 'notif') main = viewNotif();
   else main = viewFeed();
   const nav = [['feed', 'home', 'Feed'], ['squad', 'squad', 'Squad'], ['ci', '', ''], ['plan', 'plan', 'Plan'], ['profile', 'me', 'Profil']];
+  const un = unreadCount();
   return `<header class="top"><div class="logo"><img class="logo-img" src="logo-mark.png" alt="">NOSKIP</div>
-    <button class="back" data-act="go" data-v="profile" aria-label="Mein Profil, Level ${st.ovr}">${ovrChip(st.ovr)}${avatar(u, 's')}</button></header>
+    <div class="top-r"><button class="bell" data-act="go" data-v="notif" ${S.view === 'notif' ? 'aria-current="page"' : ''} aria-label="Mitteilungen${un ? `, ${un} neu` : ''}">${svg('bell')}${un ? `<i>${un > 9 ? '9+' : un}</i>` : ''}</button>
+    <button class="back" data-act="go" data-v="profile" aria-label="Mein Profil, Level ${st.ovr}">${ovrChip(st.ovr)}${avatar(u, 's')}</button></div></header>
     ${S.netNote ? `<p class="note">${esc(S.netNote)}</p>` : ''}
     <main id="main">${main}</main>
     <nav class="tabbar" aria-label="Navigation">${nav.map(([v, ic, l]) => v === 'ci'
@@ -469,8 +491,8 @@ function postHTML(it) {
   const head = (sub) => `<header class="post-h"><button class="back" style="padding:0" data-act="user" data-v="${esc(id)}" aria-label="Profil von ${esc(nameOf(u))}">${avatar(u)}</button><div class="who"><b>${esc(who)} ${ovrChip(st.ovr)}</b><span>${sub}</span></div></header>`;
   if (it.kind === 'miss') return `<article class="post miss">${head(`${WDL[wd(it.k)]}, ${fmtDate(it.k)}`)}<div class="post-b"><p><b>${esc(who)} ${id === S.uid ? 'hast' : 'hat'} ${esc((it.p && it.p.title) || 'das Training')} verpasst.</b></p><p><span class="tag red">Unentschuldigt</span> <span class="small mute">Kein Check-in, kein Grund.</span></p></div></article>`;
   const l = it.l, key = id + '|' + l.date, hy = hypers(key), mine = !!(me().hypes && me().hypes[key]);
-  const cms = S.comments[key] || [];
-  const foot = `<footer class="post-f">${id === S.uid ? `<span class="hype" aria-disabled="true">🔥 ${hy.length}</span>` : `<button class="hype" data-act="hype" data-v="${esc(key)}" aria-pressed="${mine}">🔥 ${hy.length || 'Hype'}</button>`}<button class="hype" data-act="cm-toggle" data-v="${esc(key)}" aria-expanded="${!!S.cmOpen[key]}">💬 ${cms.length || 'Kommentieren'}</button><span>${hy.length ? esc(hy.slice(0, 3).map(x => x.uid === S.uid ? 'Du' : nameOf(x)).join(', ')) + (hy.length > 3 ? ` +${hy.length - 3}` : '') : ''}</span></footer>${commentsHTML(id, key)}`;
+  const cms = cmList(key);
+  const foot = `<footer class="post-f">${id === S.uid ? `<span class="hype" aria-disabled="true">🔥 ${hy.length}</span>` : `<button class="hype" data-act="hype" data-v="${esc(key)}" aria-pressed="${mine}">🔥 ${hy.length || 'Hype'}</button>`}<button class="hype" data-act="cm-open" data-v="${esc(key)}" aria-label="Kommentare">💬 ${cms.length || 'Kommentieren'}</button><span>${hy.length ? esc(hy.slice(0, 3).map(x => x.uid === S.uid ? 'Du' : nameOf(x)).join(', ')) + (hy.length > 3 ? ` +${hy.length - 3}` : '') : ''}</span></footer>${cmPreview(key)}`;
   if (it.kind === 'skip') return `<article class="post skip">${head(`${fmtAgo(it.ts)} · ${esc(l.title || 'Training')}`)}<div class="post-b"><p><b>${esc(who)} ${id === S.uid ? 'hast' : 'hat'} geskippt.</b></p><p><span class="tag ${l.reason === 'lazy' ? 'red' : 'yel'}">${esc(reasonName(l.reason))}</span></p>${l.note ? `<p>„${esc(l.note)}“</p>` : ''}</div>${foot}</article>`;
   const photo = imgOk(l.photo)
     ? `<div class="ph"><img src="${esc(l.photo)}" alt="Beweisfoto von ${esc(nameOf(u))}" loading="lazy"><div class="cap">${l.verified ? '<span class="tag">Live-Foto</span>' : '<span class="tag">Foto nicht live</span>'}</div></div>`
@@ -486,13 +508,123 @@ function postHTML(it) {
 }
 
 const EXPLAIN = `<div class="infoline">${'<button class="info" data-act="info" data-v="stats" aria-label="Erklärung">i</button>'}<span>Was bedeuten „in Folge“ und „Quote“?</span></div>`;
-function commentsHTML(owner, key) {
-  const list = S.comments[key] || [], open = !!S.cmOpen[key];
-  if (!list.length && !open) return '';
-  const shown = open ? list : list.slice(-2);
-  return `<div class="cms">${!open && list.length > 2 ? `<button class="linkbtn" data-act="cm-toggle" data-v="${esc(key)}">Alle ${list.length} Kommentare ansehen</button>` : ''}
-    ${shown.map(c => `<div class="cm"><p><b>${esc(c.author_id === S.uid ? 'Du' : nameOf(S.users[c.author_id]))}</b> ${esc(c.text)}</p>${c.author_id === S.uid || owner === S.uid ? `<button class="cm-x" data-act="cm-del" data-v="${esc(c.id)}" data-k="${esc(key)}" aria-label="Kommentar löschen">×</button>` : ''}</div>`).join('')}
-    ${open ? `<form class="cm-form" data-cmform="${esc(key)}"><input id="cm-${hash(key)}" type="text" maxlength="300" placeholder="Kommentieren…" aria-label="Kommentar schreiben" data-cmkey="${esc(key)}" value="${esc(S.cmDraft[key] || '')}" autocomplete="off"><button class="btn sm pri" type="submit">Senden</button></form>` : ''}</div>`;
+// ---------- Kommentare (wie Insta/TikTok) ----------
+const cmList = key => S.comments[key] || [];
+const cmTs = c => Date.parse(c.created_at) || 0;
+const cmTop = key => cmList(key).filter(c => !c.parent_id);
+const cmReplies = (key, id) => cmList(key).filter(c => c.parent_id === id);
+const cmName = id => id === S.uid ? 'Du' : nameOf(S.users[id]);
+const cmText = t => esc(t).replace(/(^|\s)@([a-z0-9._]{3,20})/gi, (m, s, n) => `${s}<b class="at">@${n}</b>`);
+function fmtShort(ts) {
+  const m = (Date.now() - ts) / 6e4;
+  if (m < 1) return 'jetzt'; if (m < 60) return `${Math.floor(m)} Min.`; if (m < 1440) return `${Math.floor(m / 60)} Std.`;
+  if (m < 10080) return `${Math.floor(m / 1440)} T.`; return `${Math.floor(m / 10080)} W.`;
+}
+function cmPreview(key) {
+  const list = cmList(key); if (!list.length) return '';
+  const top = cmTop(key).slice(-2);
+  return `<div class="cms">${list.length > 2 ? `<button class="linkbtn" data-act="cm-open" data-v="${esc(key)}">Alle ${list.length} Kommentare ansehen</button>` : ''}${top.map(c => `<button class="cm-pv" data-act="cm-open" data-v="${esc(key)}"><b>${esc(cmName(c.author_id))}</b> ${cmText(c.text)}</button>`).join('')}</div>`;
+}
+const postOf = key => { const [o, d] = key.split('|'); return (S.logs[o] || []).find(x => x.date === d) || null; };
+const dayWord = d => d === today() ? 'heute' : d === addDays(today(), -1) ? 'gestern' : `vom ${fmtDate(d)}`;
+const EMO = ['🔥', '💪', '👏', '😂', '😮', '💯', '👀'];
+function sheetComments() {
+  const key = S.sheet.key, [owner, date] = key.split('|'), top = cmTop(key), rp = S.cmReply[key], l = postOf(key), draft = S.cmDraft[key] || '';
+  const sub = `${esc(owner === S.uid ? 'Dein' : nameOf(S.users[owner]) + 's')} ${l && l.status === 'skip' ? 'Skip' : 'Training'}${l && l.title ? ` „${esc(l.title)}“` : ''} ${dayWord(date)}`;
+  const row = (c, rep) => {
+    const lk = S.clikes[c.id] || {}, n = Object.keys(lk).length, liked = !!lk[S.uid], canDel = c.author_id === S.uid || owner === S.uid;
+    return `<div class="cmt${rep ? ' rep' : ''}" id="cmt-${esc(c.id)}"><button class="cmt-av" data-act="cm-user" data-v="${esc(c.author_id)}" aria-label="Profil von ${esc(cmName(c.author_id))}">${avatar(S.users[c.author_id], 's')}</button>
+      <div class="cmt-b"><p class="cmt-h"><b>${esc(cmName(c.author_id))}</b><span>${fmtShort(cmTs(c))}</span></p><p class="cmt-x">${cmText(c.text)}</p>
+      <p class="cmt-a">${S.v4 ? `<button data-act="cm-reply" data-v="${esc(c.id)}" data-k="${esc(key)}">Antworten</button>` : ''}${canDel ? `<button data-act="cm-del" data-v="${esc(c.id)}" data-k="${esc(key)}">Löschen</button>` : ''}</p></div>
+      ${S.v4 ? `<button class="heart" data-act="cm-like" data-v="${esc(c.id)}" aria-pressed="${liked}" aria-label="${liked ? 'Gefällt mir nicht mehr' : 'Gefällt mir'}">${svg('heart')}<span>${n || ''}</span></button>` : ''}</div>`;
+  };
+  const list = top.map(c => {
+    const reps = cmReplies(key, c.id), open = S.cmExp[c.id];
+    const more = reps.length ? `<button class="cmt-more" data-act="cm-exp" data-v="${esc(c.id)}"><i></i>${open ? 'Antworten ausblenden' : `${reps.length} ${reps.length === 1 ? 'Antwort' : 'Antworten'} ansehen`}</button>` : '';
+    return row(c) + (open ? reps.map(r => row(r, true)).join('') : '') + more;
+  }).join('');
+  const to = rp && S.users[rp.author_id];
+  return `${sheetHead(`Kommentare${cmList(key).length ? ` <small class="mute">${cmList(key).length}</small>` : ''}`, sub)}
+    <div class="cmts">${list || '<div class="cm-empty"><b>Noch keine Kommentare</b><span class="mute">Schreib den ersten.</span></div>'}</div>
+    <form class="cm-bar" data-cmform="${esc(key)}">
+      ${to ? `<div class="cm-to"><span>Antwort an <b>@${esc(to.username)}</b></span><button type="button" data-act="cm-reply-x" data-k="${esc(key)}" aria-label="Antwort abbrechen">×</button></div>` : ''}
+      <div class="cm-emo">${EMO.map(e => `<button type="button" data-act="cm-emo" data-v="${e}" data-k="${esc(key)}" aria-label="${e} einfügen">${e}</button>`).join('')}</div>
+      <div class="cm-in">${avatar(me(), 's')}<input id="cm-in" type="text" maxlength="300" enterkeyhint="send" placeholder="${to ? 'Antwort schreiben…' : 'Kommentar hinzufügen…'}" aria-label="Kommentar schreiben" data-cmkey="${esc(key)}" value="${esc(draft)}" autocomplete="off"><button class="cm-post" type="submit" ${draft.trim() ? '' : 'disabled'}>Posten</button></div>
+    </form>`;
+}
+
+// ---------- Mitteilungen ----------
+const nameList = ids => { const n = ids.map(id => `<b>${esc(nameOf(S.users[id]))}</b>`); return n.length === 1 ? n[0] : n.length === 2 ? `${n[0]} und ${n[1]}` : `${n[0]} und ${ids.length - 1} weitere`; };
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function notifs() {
+  const u = me(); if (!u) return [];
+  const mid = S.uid, out = [], cut = Date.now() - POST_DAYS * 864e5, uname = String(u.username || '').toLowerCase();
+  const men = uname ? new RegExp(`(^|\\s)@${escRe(uname)}(?![a-z0-9._])`, 'i') : null;
+  const hy = {};
+  for (const x of Object.values(S.users)) if (x.uid !== mid && x.hypes) for (const [k, ts] of Object.entries(x.hypes)) if (k.startsWith(mid + '|')) (hy[k] = hy[k] || []).push([x.uid, ts]);
+  for (const [k, l] of Object.entries(hy)) { l.sort((a, b) => b[1] - a[1]); out.push({ t: 'hype', ts: l[0][1], who: l.map(x => x[0]), key: k }); }
+  for (const [k, list] of Object.entries(S.comments)) {
+    const own = k.startsWith(mid + '|');
+    for (const c of list) {
+      if (c.author_id === mid) {
+        const w = Object.entries(S.clikes[c.id] || {}).filter(([id]) => id !== mid).sort((a, b) => b[1] - a[1]);
+        if (w.length) out.push({ t: 'clike', ts: w[0][1], who: w.map(x => x[0]), key: k, c });
+        continue;
+      }
+      const ts = cmTs(c);
+      if (c.reply_to === mid) out.push({ t: 'reply', ts, who: [c.author_id], key: k, c });
+      else if (own) out.push({ t: 'comment', ts, who: [c.author_id], key: k, c });
+      else if (men && men.test(c.text)) out.push({ t: 'mention', ts, who: [c.author_id], key: k, c });
+    }
+  }
+  for (const x of Object.values(S.users)) {
+    if (x.uid === mid || !following(x).includes(mid)) continue;
+    const tIn = S.fts[x.uid + '|' + mid] || 0, tOut = S.fts[mid + '|' + x.uid] || 0;
+    if (!following(u).includes(x.uid)) { if (!(u.ignored || []).includes(x.uid)) out.push({ t: 'req', ts: tIn, who: [x.uid] }); }
+    else out.push({ t: tOut && tOut < tIn ? 'acc' : 'friend', ts: tIn, who: [x.uid] });
+  }
+  return out.filter(n => n.who.every(id => S.users[id]) && (n.t === 'req' || n.ts >= cut)).sort((a, b) => b.ts - a.ts).slice(0, 80);
+}
+function nSeen() {
+  let l = 0; try { l = Number(localStorage.getItem('noskip-nseen-' + S.uid)) || 0; } catch (e) { }
+  return Math.max(l, Number(((me() || {}).hist || {}).nseen) || 0);
+}
+function markSeen() {
+  const now = Date.now(), u = me(); if (!u) return;
+  try { localStorage.setItem('noskip-nseen-' + S.uid, String(now)); } catch (e) { }
+  if (now - (Number((u.hist || {}).nseen) || 0) > 60000) { const n = clone(u); n.hist = { ...(n.hist || {}), nseen: now }; store.saveUser(n).catch(() => { }); }
+}
+const unreadCount = () => { if (S.view === 'notif') return 0; const s = nSeen(); return notifs().filter(n => n.ts > s).length; };
+function notifHTML(n, fresh) {
+  const q = n.c ? ` „${esc(n.c.text.length > 80 ? n.c.text.slice(0, 80) + '…' : n.c.text)}“` : '';
+  const post = n.key ? (() => { const l = postOf(n.key), d = n.key.split('|')[1]; return `${l && l.status === 'skip' ? 'deinen Skip' : 'dein Training'} ${dayWord(d)}`; })() : '';
+  const many = n.who.length > 1;
+  const txt = {
+    hype: `${nameList(n.who)} ${many ? 'haben' : 'hat'} ${post} gehypt 🔥`,
+    comment: `${nameList(n.who)} hat ${post} kommentiert:${q}`,
+    reply: `${nameList(n.who)} hat dir geantwortet:${q}`,
+    mention: `${nameList(n.who)} hat dich erwähnt:${q}`,
+    clike: `${nameList(n.who)} gefällt dein Kommentar:${q}`,
+    req: `${nameList(n.who)} will dich adden.`,
+    acc: `${nameList(n.who)} hat deine Anfrage angenommen. Ihr seid jetzt Freunde.`,
+    friend: `${nameList(n.who)} hat dich geaddet. Ihr seid jetzt Freunde.`
+  }[n.t];
+  const av = many ? `<span class="av-stack">${avatar(S.users[n.who[1]], 's')}${avatar(S.users[n.who[0]], 's')}</span>` : avatar(S.users[n.who[0]], 's');
+  const l = n.key && postOf(n.key), thumb = l && imgOk(l.photo) ? `<img class="nt-ph" src="${esc(l.photo)}" alt="" loading="lazy">` : '';
+  const open = n.key ? `data-act="n-open" data-v="${esc(n.key)}"${n.c ? ` data-c="${esc(n.c.parent_id || n.c.id)}"` : ''}` : `data-act="user" data-v="${esc(n.who[0])}"`;
+  const side = n.t === 'req' ? `<span class="nt-btns"><button class="btn sm pri" data-act="follow" data-v="${esc(n.who[0])}">Annehmen</button><button class="btn sm ghost" data-act="ignore" data-v="${esc(n.who[0])}">Ablehnen</button></span>` : '';
+  return `<div class="nt${fresh ? ' new' : ''}"><button class="nt-main" ${open}>${av}<span class="nt-t">${txt} <time>${n.ts ? fmtShort(n.ts) : ''}</time></span>${thumb}</button>${side}</div>`;
+}
+function viewNotif() {
+  const all = notifs(), seen = S.nOpenSeen || 0, reqs = all.filter(n => n.t === 'req'), rest = all.filter(n => n.t !== 'req');
+  const day = Date.now() - 864e5, wk = Date.now() - 7 * 864e5;
+  const groups = [['Neu', n => n.ts > seen], ['Heute', n => n.ts > day], ['Diese Woche', n => n.ts > wk], ['Früher', () => true]];
+  const used = new Set(); let body = '';
+  for (const [h, f] of groups) { const l = rest.filter(n => !used.has(n) && f(n)); l.forEach(n => used.add(n)); if (l.length) body += `<div class="sec"><h2>${h}</h2><div class="nts">${l.map(n => notifHTML(n, h === 'Neu')).join('')}</div></div>`; }
+  return `<div class="beta" role="note"><b>🧪 Testphase</b><p>NOSKIP ist noch in Entwicklung. Manches kann ruckeln oder sich noch ändern. Bugs und Ideen gern direkt melden.</p></div>
+    ${pushBanner()}
+    ${reqs.length ? `<div class="sec"><h2>Freundschaftsanfragen <small>${reqs.length}</small></h2><div class="nts">${reqs.map(n => notifHTML(n, n.ts > seen)).join('')}</div></div>` : ''}
+    ${body || (reqs.length ? '' : `<div class="sec"><h2>Mitteilungen</h2></div><div class="empty"><h3>Noch nichts los</h3><p class="mute">Hier landen Hypes, Kommentare, Antworten und Anfragen.</p></div>`)}`;
 }
 function requestsToMe() { return Object.values(S.users).filter(x => x.uid !== S.uid && following(x).includes(S.uid) && !following(me()).includes(x.uid) && !(me().ignored || []).includes(x.uid)); }
 function viewSquad() {
@@ -668,8 +800,8 @@ function renderSheet() {
   const r = $('#sheetRoot');
   if (!S.sheet) { r.innerHTML = ''; document.body.style.overflow = ''; return; }
   const ae = document.activeElement, id = ae && r.contains(ae) && ae.id, ss = id && ae.selectionStart, se = id && ae.selectionEnd, sc = $('.sheet', r) ? $('.sheet', r).scrollTop : 0;
-  const t = S.sheet.type, body = t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : t === 'bf' ? sheetBf() : t === 'info' ? sheetInfo() : sheetLevel();
-  r.innerHTML = `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><div class="grab"></div>${body}</div></div>`;
+  const t = S.sheet.type, body = t === 'cm' ? sheetComments() : t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : t === 'bf' ? sheetBf() : t === 'info' ? sheetInfo() : sheetLevel();
+  r.innerHTML = `<div class="scrim" data-act="scrim"><div class="sheet${t === 'cm' ? ' cm-sheet' : ''}" role="dialog" aria-modal="true" tabindex="-1"><div class="grab"></div>${body}</div></div>`;
   document.body.style.overflow = 'hidden';
   $('.sheet', r).scrollTop = sc;
   if (id) { const el = document.getElementById(id); if (el) { el.focus(); try { el.setSelectionRange(ss, se); } catch (e) { } } }
@@ -836,7 +968,10 @@ function sheetLevel() {
 }
 
 // ---------- events ----------
-function go(v) { S.view = v; S.memo = {}; if (['feed', 'squad', 'plan', 'profile'].includes(v)) { try { history.replaceState(null, '', '#' + (v === 'profile' ? 'profil' : v)); } catch (e) { } } render(); window.scrollTo(0, 0); }
+function go(v) {
+  if (S.view === 'notif' && v !== 'notif') markSeen();
+  if (v === 'notif' && S.view !== 'notif') { S.nOpenSeen = nSeen(); markSeen(); }
+  S.view = v; S.memo = {}; if (['feed', 'squad', 'plan', 'profile', 'notif'].includes(v)) { try { history.replaceState(null, '', '#' + (v === 'profile' ? 'profil' : v)); } catch (e) { } } render(); window.scrollTo(0, 0); }
 async function saveMe(mut, okMsg) { const u = clone(me()); mut(u); try { await store.saveUser(u); if (okMsg) toast(okMsg); return true; } catch (e) { toast(errMsg(e)); return false; } }
 function savePlans(mut, okMsg) {
   return saveMe(u => { const P = clone(plansOf(u)); mut(P); u.plan = { v: 2, plans: P.plans.slice(0, 20), active: P.active, hist: P.hist.slice(-60) }; const a = P.plans.find(x => x.id === P.active); u.planName = a ? a.name : ''; const st = computeStats(u, S.logs[S.uid] || []); u.stats = pickStats(st); }, okMsg);
@@ -954,7 +1089,29 @@ document.addEventListener('click', async ev => {
   if (act === 'push-on') return enablePush();
   if (act === 'push-off') return disablePush();
   if (act === 'push-later') { try { localStorage.setItem('noskip-push-later', '1'); } catch (e) { } S.pushLater = true; return render(); }
-  if (act === 'cm-toggle') { S.cmOpen[v] = !S.cmOpen[v]; render(); if (S.cmOpen[v]) { const el = document.getElementById('cm-' + hash(v)); if (el) el.focus(); } return; }
+  if (act === 'cm-open' || act === 'n-open') {
+    if (a.dataset.c) S.cmExp[a.dataset.c] = true;
+    openSheet('cm', { key: v });
+    if (act === 'cm-open' && !cmList(v).length) setTimeout(() => { const el = $('#cm-in'); if (el) el.focus(); }, 60);
+    if (a.dataset.c) setTimeout(() => { const el = document.getElementById('cmt-' + a.dataset.c); if (el) el.scrollIntoView({ block: 'center' }); }, 60);
+    return;
+  }
+  if (act === 'cm-user') { closeSheet(); if (v === S.uid) return go('profile'); S.prevView = S.view === 'user' ? S.prevView : S.view; S.viewUser = v; return go('user'); }
+  if (act === 'cm-exp') { S.cmExp[v] = !S.cmExp[v]; return renderSheet(); }
+  if (act === 'cm-reply' || act === 'cm-emo') {
+    const k = a.dataset.k, el0 = $('#cm-in'); if (el0) S.cmDraft[k] = el0.value;
+    if (act === 'cm-reply') {
+      const c = cmList(k).find(x => x.id === v); if (!c) return;
+      S.cmReply[k] = c; if (c.parent_id) S.cmExp[c.parent_id] = true;
+      const tag = c.author_id === S.uid ? '' : `@${(S.users[c.author_id] || {}).username || ''} `, d = S.cmDraft[k] || '';
+      if (tag.length > 2 && !d.startsWith(tag)) S.cmDraft[k] = tag + d.replace(/^@[a-z0-9._]+\s*/i, '');
+    } else S.cmDraft[k] = ((S.cmDraft[k] || '') + v).slice(0, 300);
+    renderSheet();
+    const el = $('#cm-in'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) { } }
+    return;
+  }
+  if (act === 'cm-reply-x') { const k = a.dataset.k, d = S.cmDraft[k] || ''; S.cmReply[k] = null; S.cmDraft[k] = d.replace(/^@[a-z0-9._]+\s*/i, ''); return renderSheet(); }
+  if (act === 'cm-like') { try { await store.clike(v); } catch (e) { toast(errMsg(e)); refresh(); } return; }
   if (act === 'cm-del') { try { await store.delComment(a.dataset.k, v); } catch (e) { toast(errMsg(e)); refresh(); } return; }
   if (act === 'bf-guide') { const p = a.dataset.p, st = S[p]; if (!st) return; const bfIn = $(`#${p}-bf`); if (bfIn) st.bf = bfIn.value; S.bfPrev = S.sheet; S.sheet = null; return openSheet('bf', { p, sex: st.sex || 'm' }); }
   if (act === 'bf-sex') { S.sheet.sex = v; return renderSheet(); }
@@ -1028,7 +1185,7 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'sq-search') { S.search = t.value; return render(); }
   if (t.id === 'skip-note' && S.sheet) { S.sheet.note = t.value; return; }
-  if (t.dataset.cmkey) { S.cmDraft[t.dataset.cmkey] = t.value; return; }
+  if (t.dataset.cmkey) { S.cmDraft[t.dataset.cmkey] = t.value; const b = t.form && t.form.querySelector('.cm-post'); if (b) b.disabled = !t.value.trim(); return; }
   if (t.dataset.p && t.dataset.b && ['ob', 'ed', 'lg'].includes(t.dataset.p) && S[t.dataset.p]) {
     const p = t.dataset.p, st = S[p]; setPath(st, t.dataset.b, t.value);
     const bl = $(`#${p}-blive`); if (bl) bl.textContent = bodyLive(st);
@@ -1058,13 +1215,17 @@ document.addEventListener('submit', async ev => {
   if (cf) {
     ev.preventDefault(); const key = cf.dataset.cmform, inp = cf.querySelector('input'), text = (inp.value || '').trim().slice(0, 300);
     if (!text) return;
-    S.cmDraft[key] = ''; inp.value = ''; S.cmOpen[key] = true;
-    try { await store.comment(key, text); } catch (e) { toast(errMsg(e)); refresh(); }
+    const parent = S.cmReply[key] || null, id = crypto.randomUUID();
+    S.cmDraft[key] = ''; S.cmReply[key] = null; inp.value = '';
+    if (parent) S.cmExp[parent.parent_id || parent.id] = true;
+    const p = store.comment(key, text, parent, id);
+    requestAnimationFrame(() => { const el = document.getElementById('cmt-' + id); if (el) el.scrollIntoView({ block: 'nearest' }); const i = $('#cm-in'); if (i) i.focus(); });
+    try { await p; } catch (e) { toast(errMsg(e)); refresh(); }
     return;
   }
   const f = ev.target.closest('[data-form]'); if (!f) return; ev.preventDefault(); const k = f.dataset.form; if (S.lg && !S.lg.busy) submitAuth(k); });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.sheet) closeSheet(); });
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1), v = h === 'profil' ? 'profile' : h; if (['feed', 'squad', 'plan', 'profile'].includes(v) && v !== S.view && me()) { S.view = v; render(); } });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1), v = h === 'profil' ? 'profile' : h; if (['feed', 'squad', 'plan', 'profile', 'notif'].includes(v) && v !== S.view && me()) go(v); });
 
 // ---------- render ----------
 function render(reason) {
@@ -1096,7 +1257,7 @@ async function handleSession(session) {
   S.lg = null; S.ready = false; render();
   try { await loadAll(); } catch (e) { S.netNote = 'Keine Verbindung zum Server. Lade die Seite gleich neu.'; }
   S.ready = true;
-  const h = location.hash.slice(1); if (['feed', 'squad', 'plan'].includes(h)) S.view = h; else if (h === 'profil') S.view = 'profile';
+  const h = location.hash.slice(1); if (['feed', 'squad', 'plan'].includes(h)) S.view = h; else if (h === 'profil') S.view = 'profile'; else if (h === 'notif') { S.nOpenSeen = nSeen(); S.view = 'notif'; setTimeout(markSeen, 500); }
   render();
   pollT = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 45000);
   checkPush();

@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
     if (!ur.ok) return json({ error: "unauthorized" }, 401);
 
     const { type, ref } = await req.json();
-    if (!["log", "comment"].includes(type) || typeof ref !== "string" || ref.length > 64) return json({ error: "bad request" }, 400);
+    if (typeof type !== "string" || !/^[a-z_]{2,16}$/.test(type) || typeof ref !== "string" || ref.length > 80) return json({ error: "bad request" }, 400);
 
     const key = Deno.env.get("PUSH_KEY");
     const vapid = { subject: Deno.env.get("VAPID_SUBJECT") ?? "", publicKey: Deno.env.get("VAPID_PUBLIC_KEY") ?? "", privateKey: Deno.env.get("VAPID_PRIVATE_KEY") ?? "" };
