@@ -376,7 +376,4 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .av-stack .av:last-child{bottom:0;left:0}
 .upd-log{margin-top:10px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--yel) 50%,var(--line))}
 .upd-log h3{margin:0 0 4px;font:800 14px/1.2 var(--cond);letter-spacing:.04em;text-transform:uppercase}
-.upd-i p{margin:6px 0 2px}
-.upd-i ul{margin:0;padding-left:18px;display:grid;gap:2px}
-.upd-log details{margin-top:8px}
-.upd-log summary{cursor:pointer;font-weight:700;color:var(--mute);min-height:32px;display:flex;align-items:center}
+.upd-log ul{margin:0;padding-left:18px;display:grid;gap:2px}

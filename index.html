@@ -395,10 +395,7 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .av-stack .av:last-child{bottom:0;left:0}
 .upd-log{margin-top:10px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--yel) 50%,var(--line))}
 .upd-log h3{margin:0 0 4px;font:800 14px/1.2 var(--cond);letter-spacing:.04em;text-transform:uppercase}
-.upd-i p{margin:6px 0 2px}
-.upd-i ul{margin:0;padding-left:18px;display:grid;gap:2px}
-.upd-log details{margin-top:8px}
-.upd-log summary{cursor:pointer;font-weight:700;color:var(--mute);min-height:32px;display:flex;align-items:center}
+.upd-log ul{margin:0;padding-left:18px;display:grid;gap:2px}
 
 #app{padding-top:env(safe-area-inset-top,0px)}
 </style>
@@ -666,7 +663,7 @@ function computeStats(u, logs, tk = today()) {
 
 if (typeof module !== 'undefined') module.exports = { settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
 
-const APP_VERSION = '2026.11.29-0208';
+const APP_VERSION = '2026.11.29-0218';
 // ---------- NOSKIP app ----------
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1180,8 +1177,24 @@ const EXPLAIN = `<div class="infoline">${'<button class="info" data-act="info" d
 // ---------- Kommentare (wie Insta/TikTok) ----------
 const cmList = key => S.comments[key] || [];
 const cmTs = c => Date.parse(c.created_at) || 0;
-const cmTop = key => cmList(key).filter(c => !c.parent_id);
-const cmReplies = (key, id) => cmList(key).filter(c => c.parent_id === id);
+// Thread-Zuordnung: echte parent_id, sonst Antwort per "@name" am Anfang
+// -> unter den letzten Kommentar dieser Person davor (wie bei Insta)
+function cmEff(key) {
+  const list = cmList(key), out = {}, byName = {}, seen = [];
+  for (const x of Object.values(S.users)) if (x.username) byName[String(x.username).toLowerCase()] = x.uid;
+  for (const c of list) {
+    let pid = c.parent_id || null, rto = c.reply_to || null;
+    if (!pid) {
+      const m = /^@([a-z0-9._]{3,20})/i.exec(c.text || ''), uid = m && byName[m[1].toLowerCase()];
+      if (uid) { const prev = seen.filter(x => x.author_id === uid).pop(); if (prev) { pid = out[prev.id].pid || prev.id; rto = rto || uid; } }
+    }
+    out[c.id] = { pid, rto }; seen.push(c);
+  }
+  return out;
+}
+const cmTop = key => { const e = cmEff(key); return cmList(key).filter(c => !e[c.id].pid); };
+const cmReplies = (key, id) => { const e = cmEff(key); return cmList(key).filter(c => e[c.id].pid === id); };
+const cmPid = (key, c) => (cmEff(key)[c.id] || {}).pid || null;
 const cmName = id => id === S.uid ? 'Du' : nameOf(S.users[id]);
 const cmText = t => esc(t).replace(/(^|\s)@([a-z0-9._]{3,20})/gi, (m, s, n) => `${s}<b class="at">@${n}</b>`);
 function fmtShort(ts) {
@@ -1233,7 +1246,7 @@ function notifs() {
   for (const x of Object.values(S.users)) if (x.uid !== mid && x.hypes) for (const [k, ts] of Object.entries(x.hypes)) if (k.startsWith(mid + '|')) (hy[k] = hy[k] || []).push([x.uid, ts]);
   for (const [k, l] of Object.entries(hy)) { l.sort((a, b) => b[1] - a[1]); out.push({ t: 'hype', ts: l[0][1], who: l.map(x => x[0]), key: k }); }
   for (const [k, list] of Object.entries(S.comments)) {
-    const own = k.startsWith(mid + '|');
+    const own = k.startsWith(mid + '|'), ef = cmEff(k);
     for (const c of list) {
       if (c.author_id === mid) {
         const w = Object.entries(S.clikes[c.id] || {}).filter(([id]) => id !== mid).sort((a, b) => b[1] - a[1]);
@@ -1241,7 +1254,7 @@ function notifs() {
         continue;
       }
       const ts = cmTs(c);
-      if (c.reply_to === mid) out.push({ t: 'reply', ts, who: [c.author_id], key: k, c });
+      if ((c.reply_to || ef[c.id].rto) === mid) out.push({ t: 'reply', ts, who: [c.author_id], key: k, c, pid: ef[c.id].pid });
       else if (own) out.push({ t: 'comment', ts, who: [c.author_id], key: k, c });
       else if (men && men.test(c.text)) out.push({ t: 'mention', ts, who: [c.author_id], key: k, c });
     }
@@ -1280,25 +1293,20 @@ function notifHTML(n, fresh) {
   }[n.t];
   const av = many ? `<span class="av-stack">${avatar(S.users[n.who[1]], 's')}${avatar(S.users[n.who[0]], 's')}</span>` : avatar(S.users[n.who[0]], 's');
   const l = n.key && postOf(n.key), thumb = l && imgOk(l.photo) ? `<img class="nt-ph" src="${esc(l.photo)}" alt="" loading="lazy">` : '';
-  const open = n.key ? `data-act="n-open" data-v="${esc(n.key)}"${n.c ? ` data-c="${esc(n.c.parent_id || n.c.id)}"` : ''}` : `data-act="user" data-v="${esc(n.who[0])}"`;
+  const open = n.key ? `data-act="n-open" data-v="${esc(n.key)}"${n.c ? ` data-c="${esc(n.pid || n.c.parent_id || n.c.id)}"` : ''}` : `data-act="user" data-v="${esc(n.who[0])}"`;
   const side = n.t === 'req' ? `<span class="nt-btns"><button class="btn sm pri" data-act="follow" data-v="${esc(n.who[0])}">Annehmen</button><button class="btn sm ghost" data-act="ignore" data-v="${esc(n.who[0])}">Ablehnen</button></span>` : '';
   return `<div class="nt${fresh ? ' new' : ''}"><button class="nt-main" ${open}>${av}<span class="nt-t">${txt} <time>${n.ts ? fmtShort(n.ts) : ''}</time></span>${thumb}</button>${side}</div>`;
 }
-// Update-Protokoll für den Testphase-Kasten (neueste zuerst)
-const UPDATES = [
-  { d: '29.11.', t: 'Mitteilungen & Kommentare', l: ['Mitteilungen-Feed hinter der Glocke oben: Hypes, Kommentare, Antworten, Likes und Freundschaftsanfragen', 'Auf Kommentare antworten, mit @Erwähnung', 'Neues Kommentar-Fenster mit Herz-Likes, Emojis und eingeklappten Antworten', 'Push für Hypes, Antworten, Likes und Anfragen'] },
-  { d: 'Davor', t: 'Push, Statistiken & Pläne', l: ['Push-Benachrichtigungen, wenn Freunde trainieren, skippen oder kommentieren', 'Kommentare unter Check-ins und Skips', 'Statistiken für alle Zeit und die letzten 4 Wochen', 'Level mit XP-Balken', 'Mehrere Pläne, fest oder flexibel, Trainingstage kopieren'] }
-];
-const updHTML = u => `<div class="upd-i"><p><b>${esc(u.d)}</b> ${esc(u.t)}</p><ul>${u.l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+// Update-Liste im Testphase-Kasten
+const UPDATES = ['Mitteilungen Feed hinzugefügt mit Glocken Symbol oben rechts', 'Auf Kommentare antworten ist nun möglich', 'Neues Kommentar Fenster hinzugefügt'];
 function viewNotif() {
   const all = notifs(), seen = S.nOpenSeen || 0, reqs = all.filter(n => n.t === 'req'), rest = all.filter(n => n.t !== 'req');
   const day = Date.now() - 864e5, wk = Date.now() - 7 * 864e5;
   const groups = [['Neu', n => n.ts > seen], ['Heute', n => n.ts > day], ['Diese Woche', n => n.ts > wk], ['Früher', () => true]];
   const used = new Set(); let body = '';
   for (const [h, f] of groups) { const l = rest.filter(n => !used.has(n) && f(n)); l.forEach(n => used.add(n)); if (l.length) body += `<div class="sec"><h2>${h}</h2><div class="nts">${l.map(n => notifHTML(n, h === 'Neu')).join('')}</div></div>`; }
-  return `<div class="beta" role="note"><b>🧪 Testphase</b><p>NOSKIP ist noch in Entwicklung. Manches kann ruckeln oder sich noch ändern. Bugs und Ideen gern direkt melden.</p>
-    <div class="upd-log"><h3>Updates</h3>${UPDATES.map((u, i) => i === 0 ? updHTML(u) : '').join('')}
-    ${UPDATES.length > 1 ? `<details><summary>Frühere Updates</summary>${UPDATES.slice(1).map(updHTML).join('')}</details>` : ''}</div></div>
+  return `<div class="beta" role="note"><b>🧪 Testphase</b><p>NOSKIP befindet sich noch in der Entwicklung. Aktuell (seit 28.11) befindet sich die App in der Testphase (für ca. 1-2 Wochen). Manches kann sich noch ändern sowie die Stats. Bugs und Ideen gern direkt melden.</p>
+    <div class="upd-log"><h3>Updates</h3><ul>${UPDATES.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>
     ${pushBanner()}
     ${reqs.length ? `<div class="sec"><h2>Freundschaftsanfragen <small>${reqs.length}</small></h2><div class="nts">${reqs.map(n => notifHTML(n, n.ts > seen)).join('')}</div></div>` : ''}
     ${body || (reqs.length ? '' : `<div class="sec"><h2>Mitteilungen</h2></div><div class="empty"><h3>Noch nichts los</h3><p class="mute">Hier landen Hypes, Kommentare, Antworten und Anfragen.</p></div>`)}`;
@@ -1779,7 +1787,7 @@ document.addEventListener('click', async ev => {
     const k = a.dataset.k, el0 = $('#cm-in'); if (el0) S.cmDraft[k] = el0.value;
     if (act === 'cm-reply') {
       const c = cmList(k).find(x => x.id === v); if (!c) return;
-      S.cmReply[k] = c; if (c.parent_id) S.cmExp[c.parent_id] = true;
+      S.cmReply[k] = c; S.cmExp[cmPid(k, c) || c.id] = true;
       const tag = c.author_id === S.uid ? '' : `@${(S.users[c.author_id] || {}).username || ''} `, d = S.cmDraft[k] || '';
       if (tag.length > 2 && !d.startsWith(tag)) S.cmDraft[k] = tag + d.replace(/^@[a-z0-9._]+\s*/i, '');
     } else S.cmDraft[k] = ((S.cmDraft[k] || '') + v).slice(0, 300);
@@ -1894,7 +1902,7 @@ document.addEventListener('submit', async ev => {
     if (!text) return;
     const parent = S.cmReply[key] || null, id = crypto.randomUUID();
     S.cmDraft[key] = ''; S.cmReply[key] = null; inp.value = '';
-    if (parent) S.cmExp[parent.parent_id || parent.id] = true;
+    if (parent) S.cmExp[cmPid(key, parent) || parent.id] = true;
     const p = store.comment(key, text, parent, id);
     requestAnimationFrame(() => { const el = document.getElementById('cmt-' + id); if (el) el.scrollIntoView({ block: 'nearest' }); const i = $('#cm-in'); if (i) i.focus(); });
     try { await p; } catch (e) { toast(errMsg(e)); refresh(); }
