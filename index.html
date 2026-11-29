@@ -454,8 +454,13 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 @keyframes lvflip{0%{transform:rotateY(0) scale(.9)}60%{transform:rotateY(200deg) scale(1.08)}100%{transform:rotateY(180deg) scale(1)}}
 @keyframes lvburst{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(calc(var(--x) * 1.6),calc(var(--y) * 1.6)) rotate(260deg)}}
 @media (prefers-reduced-motion:reduce){.flip-i{animation:none;transform:rotateY(180deg)}.burst,.lvup-k{animation:none}.burst i{display:none}}
-.upd-log details{margin-top:8px}
-.upd-log summary{cursor:pointer;font-weight:700;color:var(--mute);min-height:32px;display:flex;align-items:center}
+.upd-log details+details{margin-top:2px}
+.upd-log summary{cursor:pointer;list-style:none;min-height:40px;display:flex;align-items:center;gap:8px;font:800 15px/1.2 var(--cond);letter-spacing:.04em;text-transform:uppercase}
+.upd-log summary::-webkit-details-marker{display:none}
+.upd-log summary::after{content:'';margin-left:auto;width:9px;height:9px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:rotate(45deg) translateY(-3px);transition:transform .2s}
+.upd-log details[open] summary::after{transform:rotate(-135deg) translateY(-3px)}
+.upd-log summary small{font:700 12px/1 Barlow,sans-serif;padding:3px 7px;border-radius:999px;background:color-mix(in srgb,var(--yel) 45%,transparent);letter-spacing:0}
+.upd-log details ul{margin:0 0 8px}
 .upd-log details ul{margin-top:4px}
 
 /* ---------- Seitenmenü ---------- */
@@ -3053,7 +3058,7 @@ function computeStats(u, logs, tk = today()) {
 
 if (typeof module !== 'undefined') module.exports = { settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
 
-const APP_VERSION = '2026.11.29-1928';
+const APP_VERSION = '2026.11.29-1930';
 // ---------- NOSKIP app ----------
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3915,8 +3920,8 @@ function viewNotif() {
   const used = new Set(); let body = '';
   for (const [h, f] of groups) { const l = rest.filter(n => !used.has(n) && f(n)); l.forEach(n => used.add(n)); if (l.length) body += `<div class="sec"><h2>${h}</h2><div class="nts">${l.map(n => notifHTML(n, h === 'Neu')).join('')}</div></div>`; }
   return `<div class="beta" role="note"><b>🧪 Testphase</b><p>NOSKIP befindet sich noch in der Entwicklung. Aktuell (seit 28.11) befindet sich die App in der Testphase (für ca. 1-2 Wochen). Manches kann sich noch ändern sowie die Stats. Bugs und Ideen gern direkt melden.</p>
-    <div class="upd-log"><h3>Neue Updates</h3><ul>${UPDATES.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-    <details><summary>Alte Updates</summary><ul>${UPDATES_OLD.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div></div>
+    <div class="upd-log"><details><summary>Neue Updates <small>${UPDATES.length}</small></summary><ul>${UPDATES.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>
+    <details><summary>Alte Updates <small>${UPDATES_OLD.length}</small></summary><ul>${UPDATES_OLD.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div></div>
     ${reqs.length ? `<div class="sec"><h2>Freundschaftsanfragen <small>${reqs.length}</small></h2><div class="nts">${reqs.map(n => notifHTML(n, n.ts > seen)).join('')}</div></div>` : ''}
     ${body || (reqs.length ? '' : `<div class="sec"><h2>Mitteilungen</h2></div><div class="empty"><h3>Noch nichts los</h3><p class="mute">Hier landen Hypes, Kommentare, Antworten und Anfragen.</p></div>`)}`;
 }

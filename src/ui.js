@@ -859,8 +859,8 @@ function viewNotif() {
   const used = new Set(); let body = '';
   for (const [h, f] of groups) { const l = rest.filter(n => !used.has(n) && f(n)); l.forEach(n => used.add(n)); if (l.length) body += `<div class="sec"><h2>${h}</h2><div class="nts">${l.map(n => notifHTML(n, h === 'Neu')).join('')}</div></div>`; }
   return `<div class="beta" role="note"><b>🧪 Testphase</b><p>NOSKIP befindet sich noch in der Entwicklung. Aktuell (seit 28.11) befindet sich die App in der Testphase (für ca. 1-2 Wochen). Manches kann sich noch ändern sowie die Stats. Bugs und Ideen gern direkt melden.</p>
-    <div class="upd-log"><h3>Neue Updates</h3><ul>${UPDATES.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-    <details><summary>Alte Updates</summary><ul>${UPDATES_OLD.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div></div>
+    <div class="upd-log"><details><summary>Neue Updates <small>${UPDATES.length}</small></summary><ul>${UPDATES.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>
+    <details><summary>Alte Updates <small>${UPDATES_OLD.length}</small></summary><ul>${UPDATES_OLD.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div></div>
     ${reqs.length ? `<div class="sec"><h2>Freundschaftsanfragen <small>${reqs.length}</small></h2><div class="nts">${reqs.map(n => notifHTML(n, n.ts > seen)).join('')}</div></div>` : ''}
     ${body || (reqs.length ? '' : `<div class="sec"><h2>Mitteilungen</h2></div><div class="empty"><h3>Noch nichts los</h3><p class="mute">Hier landen Hypes, Kommentare, Antworten und Anfragen.</p></div>`)}`;
 }
