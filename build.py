@@ -4,6 +4,7 @@ import datetime, json
 VER=datetime.datetime.now().strftime('%Y.%m.%d-%H%M')
 ui="const APP_VERSION = '"+VER+"';\n"+open(src+'ui.js').read()
 css=open(src+'style.css').read()
+qr=open(src+'vendor/qrcode.js').read()
 html=f'''<!DOCTYPE html>
 <html lang="de">
 <head>
@@ -30,6 +31,9 @@ html=f'''<!DOCTYPE html>
 <body>
 <div id="app"></div><div id="sheetRoot"></div><div id="toastRoot" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script>
+{qr}
+</script>
 <script>
 {{
 {core}

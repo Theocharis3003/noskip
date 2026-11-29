@@ -150,7 +150,8 @@ function bodyPts(u) {
 }
 function dayStatus(u, m, k, tk) {
   const L = m[k];
-  if (L) return L.status === 'skip' ? 'skip' : 'done';
+  // Als Fake gewertet (Sus): zählt, als wäre nichts eingetragen
+  if (L && !(L.status === 'done' && L.sus === 'fake')) return L.status === 'skip' ? 'skip' : 'done';
   if (k > tk) return planFor(u, k, m) ? 'plan' : 'future';
   if (k < (u.created || '2000-01-01')) return 'pre';
   if (!planFor(u, k, m)) return 'rest';
@@ -187,13 +188,16 @@ function weekXP(u, m, ws, tk, lvlStart) {
   for (let i = 0; i < 7; i++) {
     const k = addDays(ws, i); if (k < created || k > tk) continue;
     const st = dayStatus(u, m, k, tk), p = planFor(u, k, m);
-    if (st === 'done') {
+    if (st === 'done' && m[k].sus === 'frozen') {
+      done++; if (p) planned++;
+      items.push({ k, t: `${p ? (m[k].title || p.title || 'Training') : 'Extra-Training'} · eingefroren 🤨`, xp: 0 });
+    } else if (st === 'done') {
       done++; if (p) planned++;
       const g = p ? perTraining(planOn(u, k)) : XP.extra; train += g;
       items.push({ k, t: p ? (m[k].title || p.title || 'Training') : 'Extra-Training', xp: g });
       const n = (m[k].prs || []).length; if (n) { prs += n * XP.pr; items.push({ k, t: n === 1 ? 'Gewicht gesteigert' : `${n} Übungen gesteigert`, xp: n * XP.pr }); }
     } else if (st === 'skip') { if (p) planned++; if (m[k].reason === 'lazy') { pen += XP.lazy; items.push({ k, t: '„Keine Lust“-Skip', xp: -XP.lazy }); } }
-    else if (st === 'miss') { planned++; pen += XP.miss; items.push({ k, t: 'Kein Eintrag', xp: -XP.miss }); }
+    else if (st === 'miss') { planned++; pen += XP.miss; items.push({ k, t: m[k] ? 'Training als Fake gewertet' : 'Kein Eintrag', xp: -XP.miss }); }
   }
   const dir = (u.body || {}).dir, W = (u.weights || []).filter(x => x && x.d && Number(x.w) > 0).sort((a, c) => a.d < c.d ? -1 : 1);
   for (let i = 1; i < W.length; i++) {
@@ -214,7 +218,8 @@ function settleXP(u, logs, tk = today()) {
   let ws = r.wk ? addDays(r.wk, 7) : monday(u.created || tk);
   const minWs = addDays(thisMon, -7 * 15); if (ws < minWs) ws = minWs;
   let changed = false;
-  while (ws < thisMon) {
+  // Eine Woche wird erst 5 Tage nach ihrem Ende fest verbucht (Sus-Stimmen + 48 h Frist)
+  while (ws < thisMon && addDays(ws, 12) <= tk) {
     const w = weekXP(u, m, ws, tk, base + Math.floor(r.t / 100));
     r.t = clamp(r.t + w.xp, -6000, 9000); r.log.push({ wk: ws, xp: w.xp, p: w.planned, n: w.done });
     r.wk = ws; ws = addDays(ws, 7); changed = true;
@@ -240,13 +245,17 @@ function computeStats(u, logs, tk = today()) {
   const base = baseOf(u), sp = strengthPts(u), bp = bodyPts(u), xr = xpOf(u);
   const m = {}; for (const l of logs || []) m[l.date] = l;
   const R = x => x == null ? null : clamp(Math.round(x), 1, 99);
-  const week = weekXP(u, m, monday(tk), tk, base + Math.floor(xr.t / 100));
-  const total = xr.t + week.xp, lv = base + Math.floor(total / 100);
+  const thisMon = monday(tk), lvl0 = base + Math.floor(xr.t / 100);
+  let ws = xr.wk ? addDays(xr.wk, 7) : monday(u.created || tk); if (ws < addDays(thisMon, -14)) ws = addDays(thisMon, -14);
+  let open = 0, prev = null;
+  for (; ws < thisMon; ws = addDays(ws, 7)) { const w = weekXP(u, m, ws, tk, lvl0); open += w.xp; if (ws === addDays(thisMon, -7)) prev = w; }
+  const week = weekXP(u, m, thisMon, tk, lvl0);
+  const total = xr.t + open + week.xp, lv = base + Math.floor(total / 100);
   const ovr = clamp(lv, 1, 99), into = ovr >= 99 ? 100 : ovr <= 1 ? 0 : total - Math.floor(total / 100) * 100;
   const from = addDays(tk, -27);
   const prs28 = (logs || []).filter(l => l.date >= from).reduce((a, l) => a + ((l.prs && l.prs.length) || 0), 0);
   return {
-    ovr, base, xp: { total, into, week, banked: xr.t, log: xr.log },
+    ovr, base, xp: { total, into, week, prev, banked: xr.t, log: xr.log },
     kor: R(ph.kor), pro: R(35 + sp / 15 * 64), dis: d.rate == null ? 50 : R(d.rate * 92), stk: R(20 + d.streak * 4), gew: R(50 + bp * 6), akt: R(20 + d.done * 5),
     streak: d.streak, rate: d.rate, planned: d.planned, done: d.done, missed: d.missed, lazy: d.lazy, skips: d.skips, prs28,
     bf: ph.bf, ffmi: ph.ffmi

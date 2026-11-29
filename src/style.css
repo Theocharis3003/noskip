@@ -377,3 +377,63 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .upd-log{margin-top:10px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--yel) 50%,var(--line))}
 .upd-log h3{margin:0 0 4px;font:800 14px/1.2 var(--cond);letter-spacing:.04em;text-transform:uppercase}
 .upd-log ul{margin:0;padding-left:18px;display:grid;gap:2px}
+
+/* ---------- Heute-Karte kompakt nach Check-in ---------- */
+.today.mini{gap:10px;padding:14px 16px}
+.mini-h{display:flex;gap:12px;align-items:center}
+.mini-h b{display:block;font:800 22px/1.1 var(--cond)}
+.mini-h span{font-size:14px;color:#e3ffe9}
+.mini-ok{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.2)}
+.mini-ok svg{width:22px;height:22px}
+
+/* ---------- Sus ---------- */
+.hype.sus[aria-pressed=true]{background:color-mix(in srgb,var(--yel) 22%,transparent);border-color:var(--yel);color:var(--ink)}
+.sus-bar{display:grid;gap:6px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--yel) 18%,var(--bg));border:1px solid color-mix(in srgb,var(--yel) 55%,var(--line));font-size:14px;line-height:1.4}
+.sus-bar b{font-size:15px}
+.sus-bar.soft{background:var(--sur);border-color:var(--line)}
+.sus-bar.fake{background:color-mix(in srgb,var(--red) 14%,var(--bg));border-color:color-mix(in srgb,var(--red) 50%,var(--line))}
+.sus-bar.fake b{color:var(--redt)}
+.sus-bar .btn{justify-self:start}
+.post.faked .ph img{filter:grayscale(1) brightness(.7)}
+.proof{display:flex;gap:10px;align-items:center;padding:8px;border-radius:12px;background:var(--sur)}
+.proof img{width:72px;height:72px;border-radius:8px;object-fit:cover;flex:none}
+.proof span{font-size:14px}
+.sheet-post{padding:0}
+.sheet-post .post{margin:0}
+
+/* ---------- Profil-Tabs ---------- */
+.ptabs{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 16px;margin-top:4px;border-bottom:1px solid var(--line)}
+.ptabs .tab{flex:1}
+.btn svg{width:18px;height:18px;margin-right:2px;vertical-align:-3px}
+
+/* ---------- Teilen & Einladen ---------- */
+.share-prev{display:grid;place-items:center;min-height:200px;background:var(--sur);border-radius:16px;padding:12px}
+.share-prev img{width:min(260px,70%);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.qr{display:grid;place-items:center}
+.qr svg{width:min(260px,72vw);height:auto;background:#fff;border-radius:16px;padding:6px}
+.linkbox{display:flex;gap:8px;align-items:center}
+.linkbox input{flex:1;min-width:0;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--sur);font-size:14px;color:var(--ink)}
+.invited{display:grid;justify-items:center;gap:12px;text-align:center}
+.invited .fut{font-size:12px}
+
+/* ---------- Level-Up ---------- */
+.lvup{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(5,5,7,.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:lvfade .3s ease}
+.lvup-in{display:grid;justify-items:center;gap:14px;color:#fff;text-align:center;padding:24px}
+.lvup-k{margin:0;font:800 54px/1 var(--cond);letter-spacing:.06em;text-transform:uppercase;color:#f8e28d;animation:lvpop .5s cubic-bezier(.2,1.6,.4,1) both}
+.lvup-t{margin:0;font:800 34px/1 var(--cond)}
+.lvup-t span{opacity:.6}.lvup-t b{color:#f8e28d;font-size:44px}
+.lvup-tier{margin:0;font-size:17px}
+.flip{position:relative;perspective:1200px}
+.flip-i{position:relative;transform-style:preserve-3d;animation:lvflip 1s cubic-bezier(.6,0,.3,1) .5s both}
+.flip .face{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.flip .face.back{position:absolute;inset:0;transform:rotateY(180deg)}
+.burst{position:absolute;left:50%;top:50%;pointer-events:none}
+.burst i{position:absolute;width:10px;height:10px;border-radius:2px;background:var(--c);opacity:0;animation:lvburst .9s ease-out calc(1.2s + var(--d)) both}
+@keyframes lvfade{from{opacity:0}}
+@keyframes lvpop{from{transform:scale(.4);opacity:0}}
+@keyframes lvflip{0%{transform:rotateY(0) scale(.9)}60%{transform:rotateY(200deg) scale(1.08)}100%{transform:rotateY(180deg) scale(1)}}
+@keyframes lvburst{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(calc(var(--x) * 1.6),calc(var(--y) * 1.6)) rotate(260deg)}}
+@media (prefers-reduced-motion:reduce){.flip-i{animation:none;transform:rotateY(180deg)}.burst,.lvup-k{animation:none}.burst i{display:none}}
+.upd-log details{margin-top:8px}
+.upd-log summary{cursor:pointer;font-weight:700;color:var(--mute);min-height:32px;display:flex;align-items:center}
+.upd-log details ul{margin-top:4px}

@@ -6,7 +6,7 @@ const SUPABASE_URL = 'https://ezlcdpbkfunphnisbqug.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_rlNE80gxCdEhyDoC1CFa6Q_6l0vSV0E';
 const VAPID_PUBLIC = 'BMZqDsPoECKpNvHms3WV2EbEMzsaQ4hfBV7kOV21FShY4YkVLBziGqebiEDvUpkR1PFw-5BMvXVunOsLgXHqCJM';
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-const S = { allLogs: {}, allLoading: {}, comments: {}, clikes: {}, fts: {}, v4: true, cmDraft: {}, cmReply: {}, cmExp: {}, push: 'unknown', ready: false, uid: null, users: {}, logs: {}, view: 'feed', viewUser: null, sq: 'rank', search: '', sheet: null, memo: {} };
+const S = { allLogs: {}, allLoading: {}, comments: {}, sus: {}, nudges: [], v5: true, ptab: 'over', clikes: {}, fts: {}, v4: true, cmDraft: {}, cmReply: {}, cmExp: {}, push: 'unknown', ready: false, uid: null, users: {}, logs: {}, view: 'feed', viewUser: null, sq: 'rank', search: '', sheet: null, memo: {} };
 
 const CHAL = {
   gym: ['Daumen hoch neben einer Hantel', 'Zeig 2 Finger vor einem Trainingsgerät', 'Foto von deiner schwersten Scheibe heute', 'Spiegel-Selfie mit Faust', 'Hand auf der Langhantelstange', 'Zeig 3 Finger, im Hintergrund das Gym', 'Deine Trinkflasche auf einer Hantelbank'],
@@ -33,6 +33,8 @@ const IC = {
   me: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   left: '<path d="M15 5l-7 7 7 7"/>',
   bell: '<path d="M6 9.5a6 6 0 0 1 12 0c0 5.5 2.5 7 2.5 7h-17S6 15 6 9.5zM10 20a2.2 2.2 0 0 0 4 0"/>',
+  share: '<path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
+  qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>'
 };
 const svg = (k, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
@@ -113,6 +115,7 @@ function toast(msg) { const r = $('#toastRoot'); r.innerHTML = `<div class="toas
 function errMsg(e) {
   const c = e && e.code;
   if (c === '23505') return 'Username ist schon vergeben.';
+  if (e && /name_blocked/.test(String(e.message))) return 'Dieser Name ist nicht erlaubt. Bitte bleib freundlich.';
   if (c === '42501' || (e && e.statusCode === '403')) return 'Keine Berechtigung. Log dich neu ein.';
   if (e && /fetch|network/i.test(String(e.message))) return 'Keine Verbindung. Prüf dein Internet.';
   if (c === 'invalid_argument') return 'Speichern nicht erlaubt. Der Ersteller muss dich als Bearbeiter einladen.';
@@ -152,7 +155,7 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeo
 const profRow = u => ({ id: S.uid, username: u.username, name: u.name, bio: u.bio || '', avatar_url: u.avatar || '', avatar_hue: Number(u.avatarHue) || 0, goal: u.goal || 'fit', goal_text: u.goalText || '', stats: u.stats || {}, updated_at: new Date().toISOString() });
 const detRow = u => ({ id: S.uid, body: u.body || {}, lifts: u.lifts || {}, run5k: u.run5k || null, plan: u.plan || {}, plan_name: u.planName || '', hist: u.hist || {}, weights: u.weights || [], ovr_hist: u.ovrHist || [], baseline: u.baseline || {}, created: u.created || today(), updated_at: new Date().toISOString() });
 const logRow = l => ({ user_id: S.uid, date: l.date, status: l.status, title: l.title || '', reason: l.reason || null, note: l.note || '', items: l.items || [], km: l.km ?? null, min: l.min ?? null, photo_path: l.photoPath || null, challenge: l.challenge || null, verified: !!l.verified, prs: l.prs || [], ovr: l.ovr ?? null, ovr_before: l.ovrBefore ?? null });
-const fromLog = r => ({ date: r.date, status: r.status, title: r.title, reason: r.reason, note: r.note, items: r.items || [], km: r.km == null ? undefined : Number(r.km), min: r.min == null ? undefined : Number(r.min), photoPath: r.photo_path, challenge: r.challenge, verified: r.verified, prs: r.prs || [], ovr: r.ovr, ovrBefore: r.ovr_before, ts: Date.parse(r.created_at) || parseD(r.date).getTime() });
+const fromLog = r => ({ date: r.date, status: r.status, title: r.title, reason: r.reason, note: r.note, items: r.items || [], km: r.km == null ? undefined : Number(r.km), min: r.min == null ? undefined : Number(r.min), photoPath: r.photo_path, proofPath: r.proof_path || null, proofAt: Date.parse(r.proof_at) || 0, challenge: r.challenge, verified: r.verified, prs: r.prs || [], ovr: r.ovr, ovrBefore: r.ovr_before, ts: Date.parse(r.created_at) || parseD(r.date).getTime() });
 const store = {
   async saveUser(u) {
     u = clone(u); u.uid = S.uid; S.users[S.uid] = { ...S.users[S.uid], ...u }; dataChanged();
@@ -206,6 +209,25 @@ const store = {
     const on = !u.hypes[key]; if (on) u.hypes[key] = Date.now(); else delete u.hypes[key]; dataChanged();
     await queued('h' + key, async () => chk(on ? await sb.from('hypes').upsert({ user_id: S.uid, owner_id: owner, date }, { ignoreDuplicates: true }) : await sb.from('hypes').delete().eq('user_id', S.uid).eq('owner_id', owner).eq('date', date)));
     if (on) notify('hype', key);
+  },
+  async sus(key) {
+    const [owner, date] = key.split('|'), m = S.sus[key] = S.sus[key] || {}, on = !m[S.uid];
+    if (on) m[S.uid] = Date.now(); else delete m[S.uid]; annotateSus(); dataChanged();
+    await queued('s' + key, async () => chk(on ? await sb.from('sus').insert({ voter_id: S.uid, owner_id: owner, date }) : await sb.from('sus').delete().eq('voter_id', S.uid).eq('owner_id', owner).eq('date', date)));
+    if (on) notify('sus', key);
+  },
+  async nudge(id) {
+    const row = { from_id: S.uid, to_id: id, date: today() };
+    S.nudges.push({ ...row, created_at: new Date().toISOString() }); dataChanged();
+    await queued('n' + id, async () => chk(await sb.from('nudges').insert(row)));
+    notify('nudge', id);
+  },
+  async proof(date, blob) {
+    const path = await uploadImg('proofs', blob);
+    const at = new Date().toISOString();
+    await queued('p' + date, async () => chk(await sb.from('logs').update({ proof_path: path, proof_at: at }).eq('user_id', S.uid).eq('date', date)));
+    const l = (S.logs[S.uid] || []).find(x => x.date === date); if (l) { l.proofPath = path; l.proofAt = Date.parse(at); await signPhotos([l]); }
+    dataChanged(); notify('proof', date);
   }
 };
 async function uploadImg(bucket, blob) {
@@ -216,12 +238,12 @@ async function uploadImg(bucket, blob) {
 async function uploadAvatar(blob) { const p = await uploadImg('avatars', blob); return sb.storage.from('avatars').getPublicUrl(p).data.publicUrl; }
 const signed = {};
 async function signPhotos(logs) {
-  const need = [...new Set(logs.map(l => l.photoPath).filter(p => p && !(signed[p] && signed[p].exp > Date.now())))];
+  const need = [...new Set(logs.flatMap(l => [l.photoPath, l.proofPath]).filter(p => p && !(signed[p] && signed[p].exp > Date.now())))];
   for (let i = 0; i < need.length; i += 100) {
     const r = await sb.storage.from('proofs').createSignedUrls(need.slice(i, i + 100), 3600);
     for (const x of (r.data || [])) if (x.signedUrl && x.path) signed[x.path] = { url: x.signedUrl, exp: Date.now() + 3300e3 };
   }
-  for (const l of logs) if (l.photoPath && signed[l.photoPath]) l.photo = signed[l.photoPath].url;
+  for (const l of logs) { if (l.photoPath && signed[l.photoPath]) l.photo = signed[l.photoPath].url; if (l.proofPath && signed[l.proofPath]) l.proof = signed[l.proofPath].url; }
 }
 async function loadAll() {
   if (!S.uid || pending > 0) return;
@@ -244,6 +266,13 @@ async function loadAll() {
     cmQ(CMC + ',parent_id,reply_to'),
     sb.from('comment_likes').select('user_id,comment_id,created_at').in('owner_id', ids).gte('date', since2).limit(5000)
   ]);
+  // Update 5 (Sus, Anstupsen) noch nicht eingespielt? Dann ohne diese Funktionen.
+  const [su, nu] = await Promise.all([
+    sb.from('sus').select('voter_id,owner_id,date,created_at').in('owner_id', ids).gte('date', since2).limit(3000),
+    sb.from('nudges').select('from_id,to_id,date,created_at').gte('date', addDays(today(), -14)).limit(500)
+  ]);
+  const v5 = !su.error && !nu.error, sus = {};
+  if (v5) for (const x of su.data || []) (sus[`${x.owner_id}|${x.date}`] = sus[`${x.owner_id}|${x.date}`] || {})[x.voter_id] = Date.parse(x.created_at) || 1;
   chk(dt); chk(lg); chk(hy);
   // Update 4 noch nicht eingespielt? Dann ohne Antworten und Likes weiterlaufen.
   const v4 = !cm.error && !lk.error; if (cm.error) cm = await cmQ(CMC);
@@ -256,10 +285,22 @@ async function loadAll() {
   for (const r of lg.data) if (logs[r.user_id]) logs[r.user_id].push(fromLog(r));
   await signPhotos(Object.values(logs).flat());
   if (S.uid !== uid || pending > 0) return;
-  S.users = users; S.logs = logs; S.comments = cmts; S.clikes = clikes; S.fts = fts; S.v4 = v4; S.loaded = true; S.netNote = null;
-  dataChanged();
+  S.users = users; S.logs = logs; S.comments = cmts; S.clikes = clikes; S.fts = fts; S.v4 = v4; S.sus = sus; S.nudges = v5 ? nu.data || [] : []; S.v5 = v5; S.loaded = true; S.netNote = null;
+  annotateSus(); dataChanged();
 }
 const LOAD_DAYS = 120, POST_DAYS = 30;
+// ---------- Sus: Freunde zweifeln ein Training an ----------
+const SUS_MIN = 2, SUS_HOURS = 48, SUS_DAYS = 2;
+function susInfo(key) {
+  const v = Object.entries(S.sus[key] || {}).sort((a, b) => a[1] - b[1]), n = v.length;
+  if (n < SUS_MIN) return { st: 'ok', n, who: v.map(x => x[0]) };
+  const t2 = v[SUS_MIN - 1][1], end = t2 + SUS_HOURS * 36e5;
+  return { st: Date.now() < end ? 'frozen' : 'fake', n, who: v.map(x => x[0]), t2, end };
+}
+function annotateSus() { for (const [id, L] of Object.entries(S.logs)) for (const l of L) { const st = l.status === 'done' ? susInfo(id + '|' + l.date).st : 'ok'; l.sus = st === 'ok' ? undefined : st; } S.memo = {}; }
+const canSus = (id, l) => S.v5 && id !== S.uid && isFriend(S.uid, id) && l.status === 'done' && l.date >= addDays(today(), -SUS_DAYS);
+const nudgedToday = id => S.nudges.some(n => n.from_id === S.uid && n.to_id === id && n.date === today());
+const fmtLeft = ms => { const h = Math.max(0, Math.ceil(ms / 36e5)); return h >= 24 ? `${Math.floor(h / 24)} T. ${h % 24} Std.` : `${h} Std.`; };
 function logsAllTime(id) {
   const u = S.users[id], recent = S.logs[id] || [], cut = addDays(today(), -LOAD_DAYS + 1);
   if (!u || !u.created || u.created >= cut) return recent;
@@ -401,6 +442,7 @@ async function refreshMine() {
 // XP-Änderung nach einer Aktion anzeigen
 function xpToast(before, after, prefix) {
   const d = after.xp.total - before.xp.total, sg = (d >= 0 ? '+' : '−') + Math.abs(d) + ' XP';
+  if (after.ovr > before.ovr) levelUp(before, after);
   if (after.ovr > before.ovr) return toast(`${prefix ? prefix + ' ' : ''}${sg} · Level up! Du bist jetzt Level ${after.ovr}.`);
   if (after.ovr < before.ovr) return toast(`${prefix ? prefix + ' ' : ''}${sg} · Level runter auf ${after.ovr}.`);
   toast(`${prefix ? prefix + ' ' : ''}${d ? sg + ' · ' : ''}noch ${100 - after.xp.into} XP bis Level ${after.ovr + 1}.`);
@@ -428,7 +470,7 @@ function shell() {
   else if (S.view === 'notif') main = viewNotif();
   else main = viewFeed();
   const nav = [['feed', 'home', 'Feed'], ['squad', 'squad', 'Squad'], ['ci', '', ''], ['plan', 'plan', 'Plan'], ['profile', 'me', 'Profil']];
-  const un = unreadCount();
+  const un = unreadCount(), ap0 = activePlan(u), noPlan = !ap0 || !trainDays(ap0);
   return `<header class="top"><div class="logo"><img class="logo-img" src="logo-mark.png" alt="">NOSKIP</div>
     <div class="top-r"><button class="bell" data-act="go" data-v="notif" ${S.view === 'notif' ? 'aria-current="page"' : ''} aria-label="Mitteilungen${un ? `, ${un} neu` : ''}">${svg('bell')}${un ? `<i>${un > 9 ? '9+' : un}</i>` : ''}</button>
     <button class="back" data-act="go" data-v="profile" aria-label="Mein Profil, Level ${st.ovr}">${ovrChip(st.ovr)}${avatar(u, 's')}</button></div></header>
@@ -436,7 +478,7 @@ function shell() {
     <main id="main">${main}</main>
     <nav class="tabbar" aria-label="Navigation">${nav.map(([v, ic, l]) => v === 'ci'
       ? `<button data-act="ci-open" aria-label="${todayLog && todayLog.status === 'done' ? 'Heute erledigt' : 'Check-in'}"><span class="plus ${todayLog && todayLog.status === 'done' ? 'ok' : ''}">${svg(todayLog && todayLog.status === 'done' ? 'check' : 'plus')}</span></button>`
-      : `<button data-act="go" data-v="${v}" ${S.view === v || (v === 'squad' && S.view === 'user') ? 'aria-current="page"' : ''}>${svg(ic)}${l}${v === 'squad' && reqs ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>`;
+      : `<button data-act="go" data-v="${v}" ${S.view === v || (v === 'squad' && S.view === 'user') ? 'aria-current="page"' : ''}>${svg(ic)}${l}${(v === 'squad' && reqs) || (v === 'plan' && noPlan) ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>`;
 }
 
 function weekLine() {
@@ -446,7 +488,7 @@ function weekLine() {
 function todayCard() {
   const u = me(), tk = today(), m = logMap(S.uid), l = m[tk], p = planFor(u, tk, m);
   const date = `${WDL[wd(tk)]}, ${fmtDate(tk)}`;
-  if (l && l.status === 'done') return `<section class="today done"><p class="mute">${date} · erledigt</p><h1>${esc(l.title || 'Training')} ist drin.</h1><p>Deine Squad sieht's. ${l.prs && l.prs.length ? `Gesteigert: ${esc(l.prs.map(x => x.n).join(', '))}.` : ''}</p>${weekLine()}</section>`;
+  if (l && l.status === 'done') return `<section class="today done mini"><div class="mini-h"><span class="mini-ok">${svg('check')}</span><div><b>${esc(l.title || 'Training')} ist drin.</b><span>${date}${l.prs && l.prs.length ? ` · gesteigert: ${esc(l.prs.map(x => x.n).join(', '))}` : ''}</span></div></div>${weekLine()}</section>`;
   if (l && l.status === 'skip') return `<section class="today skip"><p class="mute">${date} · geskippt</p><h1>Heute geskippt: ${esc(reasonName(l.reason))}</h1><p>Deine Freunde sehen den Grund.${(() => { const ap = activePlan(u); if (!ap || !ap.flex) return ''; const nx = planFor(u, addDays(tk, 1), m); return nx ? ` Dein Plan ist flexibel: Morgen ist ${esc(nx.title || 'Training')} dran.` : ''; })()}</p><div class="btns"><button class="btn" data-act="ci-open">Doch noch trainieren</button><button class="btn" data-act="skip-undo">Skip zurücknehmen</button></div></section>`;
   const ap = activePlan(u);
   if (!p) return `<section class="today rest"><p class="mute">${date}${ap ? ' · ' + esc(ap.name) : ''}</p><h1>Ruhetag</h1>${weekLine()}<div class="btns"><button class="btn" data-act="ci-open">Freies Training eintragen</button>${!ap || !trainDays(ap) ? '<button class="btn" data-act="go" data-v="plan">Plan erstellen</button>' : ''}</div></section>`;
@@ -481,6 +523,17 @@ function feedItems() {
   }
   return out.sort((a, b) => b.ts - a.ts).slice(0, 25);
 }
+function susHTML(id, l, si) {
+  if (!si.n && !l.proof) return '';
+  const own = id === S.uid, nm = c => si.who.map(x => x === S.uid ? c : nameOf(S.users[x])).join(', '), names = nm('dir'), subj = nm('Du');
+  const btn = own && si.st !== 'fake' && !l.proofPath ? `<label class="btn sm pri filebtn">📸 Nachweis hochladen<input type="file" accept="image/*" capture="environment" data-proof="${esc(l.date)}"></label>` : '';
+  const proof = l.proof && imgOk(l.proof) ? `<div class="proof"><img src="${esc(l.proof)}" alt="Nachweisfoto" loading="lazy"><span><b>Nachweis</b>${l.proofAt ? ' · ' + fmtAgo(l.proofAt) : ''}</span></div>` : '';
+  let bar = '';
+  if (si.st === 'fake') bar = `<div class="sus-bar fake"><b>❌ Als Fake gewertet</b><span>${esc(subj)} ${si.n === 1 ? (si.who[0] === S.uid ? 'hast' : 'hat') : 'haben'} es angezweifelt. Zählt nicht als Training.</span></div>`;
+  else if (si.st === 'frozen') bar = `<div class="sus-bar"><b>🤨 Angezweifelt · XP eingefroren</b><span>von ${esc(names)}. Wenn bis in ${fmtLeft(si.end - Date.now())} nicht genug Stimmen zurückgenommen werden, zählt es als Fake.</span>${btn}</div>`;
+  else if (si.n) bar = `<div class="sus-bar soft"><span>🤨 ${esc(subj)} ${si.who[0] === S.uid ? 'findest' : 'findet'} das sus.${own ? ` Ab ${SUS_MIN} Stimmen werden deine XP eingefroren.` : ''}</span>${btn}</div>`;
+  return bar + proof;
+}
 function setSummary(it) {
   const sets = (it.sets || []).filter(s => Number(s.r) > 0); if (!sets.length) return '';
   const reps = [...new Set(sets.map(s => Number(s.r)))], mw = Math.max(...sets.map(s => Number(s.w) || 0));
@@ -491,15 +544,16 @@ function postHTML(it) {
   const head = (sub) => `<header class="post-h"><button class="back" style="padding:0" data-act="user" data-v="${esc(id)}" aria-label="Profil von ${esc(nameOf(u))}">${avatar(u)}</button><div class="who"><b>${esc(who)} ${ovrChip(st.ovr)}</b><span>${sub}</span></div></header>`;
   if (it.kind === 'miss') return `<article class="post miss">${head(`${WDL[wd(it.k)]}, ${fmtDate(it.k)}`)}<div class="post-b"><p><b>${esc(who)} ${id === S.uid ? 'hast' : 'hat'} ${esc((it.p && it.p.title) || 'das Training')} verpasst.</b></p><p><span class="tag red">Unentschuldigt</span> <span class="small mute">Kein Check-in, kein Grund.</span></p></div></article>`;
   const l = it.l, key = id + '|' + l.date, hy = hypers(key), mine = !!(me().hypes && me().hypes[key]);
-  const cms = cmList(key);
-  const foot = `<footer class="post-f">${id === S.uid ? `<span class="hype" aria-disabled="true">🔥 ${hy.length}</span>` : `<button class="hype" data-act="hype" data-v="${esc(key)}" aria-pressed="${mine}">🔥 ${hy.length || 'Hype'}</button>`}<button class="hype" data-act="cm-open" data-v="${esc(key)}" aria-label="Kommentare">💬 ${cms.length || 'Kommentieren'}</button><span>${hy.length ? esc(hy.slice(0, 3).map(x => x.uid === S.uid ? 'Du' : nameOf(x)).join(', ')) + (hy.length > 3 ? ` +${hy.length - 3}` : '') : ''}</span></footer>${cmPreview(key)}`;
+  const cms = cmList(key), si = l.status === 'done' ? susInfo(key) : { st: 'ok', n: 0, who: [] }, myS = !!(S.sus[key] || {})[S.uid];
+  const susBtn = canSus(id, l) ? `<button class="hype sus" data-act="sus" data-v="${esc(key)}" aria-pressed="${myS}" aria-label="${myS ? 'Sus zurücknehmen' : 'Training anzweifeln'}">🤨 ${si.n || 'Sus'}</button>` : si.n ? `<span class="hype" aria-disabled="true">🤨 ${si.n}</span>` : '';
+  const foot = `<footer class="post-f">${id === S.uid ? `<span class="hype" aria-disabled="true">🔥 ${hy.length}</span>` : `<button class="hype" data-act="hype" data-v="${esc(key)}" aria-pressed="${mine}">🔥 ${hy.length || 'Hype'}</button>`}<button class="hype" data-act="cm-open" data-v="${esc(key)}" aria-label="Kommentare">💬 ${cms.length || 'Kommentieren'}</button>${susBtn}<span>${hy.length ? esc(hy.slice(0, 3).map(x => x.uid === S.uid ? 'Du' : nameOf(x)).join(', ')) + (hy.length > 3 ? ` +${hy.length - 3}` : '') : ''}</span></footer>${cmPreview(key)}`;
   if (it.kind === 'skip') return `<article class="post skip">${head(`${fmtAgo(it.ts)} · ${esc(l.title || 'Training')}`)}<div class="post-b"><p><b>${esc(who)} ${id === S.uid ? 'hast' : 'hat'} geskippt.</b></p><p><span class="tag ${l.reason === 'lazy' ? 'red' : 'yel'}">${esc(reasonName(l.reason))}</span></p>${l.note ? `<p>„${esc(l.note)}“</p>` : ''}</div>${foot}</article>`;
   const photo = imgOk(l.photo)
     ? `<div class="ph"><img src="${esc(l.photo)}" alt="Beweisfoto von ${esc(nameOf(u))}" loading="lazy"><div class="cap">${l.verified ? '<span class="tag">Live-Foto</span>' : '<span class="tag">Foto nicht live</span>'}</div></div>`
     : `<div class="ph ph-demo"><div><b>${esc(l.title || 'Training')}</b><p class="mute small">${l.demo ? 'Beispiel-Post, darum ohne Foto' : 'Kein Foto'}</p></div></div>`;
   const ex = (Array.isArray(l.items) ? l.items : []).filter(i => i && i.n).slice(0, 6);
   const ovrUp = Number(l.ovr) && Number(l.ovrBefore) && Number(l.ovr) !== Number(l.ovrBefore);
-  return `<article class="post">${head(`${fmtAgo(it.ts)} · ${esc(l.title || 'Training')}`)}${photo}<div class="post-b">
+  return `<article class="post${si.st === 'fake' ? ' faked' : ''}">${head(`${fmtAgo(it.ts)} · ${esc(l.title || 'Training')}`)}${photo}<div class="post-b">${susHTML(id, l, si)}
     ${l.challenge ? `<p class="small mute">Aufgabe: ${esc(l.challenge)}</p>` : ''}
     ${ex.length ? `<ul class="lifts">${ex.map(i => `<li><span>${esc(i.n)}</span><span>${esc(setSummary(i))}</span></li>`).join('')}</ul>` : ''}
     ${Number(l.km) ? `<ul class="lifts"><li><span>Cardio</span><span>${esc(String(l.km).replace('.', ','))} km${Number(l.min) ? ` in ${esc(l.min)} Min. · ${fmtTime(Number(l.min) * 60 / Number(l.km))} /km` : ''}</span></li></ul>` : ''}
@@ -544,6 +598,11 @@ function cmPreview(key) {
 const postOf = key => { const [o, d] = key.split('|'); return (S.logs[o] || []).find(x => x.date === d) || null; };
 const dayWord = d => d === today() ? 'heute' : d === addDays(today(), -1) ? 'gestern' : `vom ${fmtDate(d)}`;
 const EMO = ['🔥', '💪', '👏', '😂', '😮', '💯', '👀'];
+function sheetPost() {
+  const key = S.sheet.key, [id] = key.split('|'), l = postOf(key), u = S.users[id];
+  if (!l || !u) return `${sheetHead('Beitrag')}<p class="hint">Der Beitrag ist nicht mehr da.</p>`;
+  return `${sheetHead(id === S.uid ? 'Dein Beitrag' : `Beitrag von ${esc(nameOf(u))}`)}<div class="feed sheet-post">${postHTML({ kind: l.status === 'skip' ? 'skip' : 'done', id, u, l, ts: Number(l.ts) || parseD(l.date).getTime() })}</div>`;
+}
 function sheetComments() {
   const key = S.sheet.key, [owner, date] = key.split('|'), top = cmTop(key), rp = S.cmReply[key], l = postOf(key), draft = S.cmDraft[key] || '';
   const sub = `${esc(owner === S.uid ? 'Dein' : nameOf(S.users[owner]) + 's')} ${l && l.status === 'skip' ? 'Skip' : 'Training'}${l && l.title ? ` „${esc(l.title)}“` : ''} ${dayWord(date)}`;
@@ -567,6 +626,114 @@ function sheetComments() {
       <div class="cm-emo">${EMO.map(e => `<button type="button" data-act="cm-emo" data-v="${e}" data-k="${esc(key)}" aria-label="${e} einfügen">${e}</button>`).join('')}</div>
       <div class="cm-in">${avatar(me(), 's')}<input id="cm-in" type="text" maxlength="300" enterkeyhint="send" placeholder="${to ? 'Antwort schreiben…' : 'Kommentar hinzufügen…'}" aria-label="Kommentar schreiben" data-cmkey="${esc(key)}" value="${esc(draft)}" autocomplete="off"><button class="cm-post" type="submit" ${draft.trim() ? '' : 'disabled'}>Posten</button></div>
     </form>`;
+}
+
+// ---------- Karte als Insta-Story teilen ----------
+const TIERC = { bronze: ['#94552a', '#e3ab7f', '#2b1405'], silver: ['#8d97a2', '#f0f2f5', '#1a2027'], gold: ['#c3962f', '#f8e28d', '#2a1d02'], inform: ['#7d1208', '#ec4a35', '#fff4dc'], icon: ['#0c2766', '#3c78f0', '#ffffff'] };
+const loadImg = (src, cors) => new Promise(res => { if (!src) return res(null); const i = new Image(); if (cors) i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+function fitText(x, t, max, size, weight, fam) { let s = size; do { x.font = `${weight} ${s}px ${fam}`; s -= 2; } while (x.measureText(t).width > max && s > 20); }
+async function storyBlob(u, st, safe) {
+  const CF = '"Barlow Condensed", "Arial Narrow", sans-serif', BF = 'Barlow, Arial, sans-serif';
+  try { await Promise.all([document.fonts.load(`800 100px ${CF}`), document.fonts.load(`700 40px ${BF}`)]); } catch (e) { }
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const [a, b, t] = TIERC[tier(st.ovr)];
+  let g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a0a0b'); g.addColorStop(1, '#17171b'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  g = x.createRadialGradient(W / 2, 850, 60, W / 2, 850, 760); g.addColorStop(0, a + 'cc'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.save(); x.globalAlpha = .06; x.strokeStyle = '#fff'; x.lineWidth = 26; for (let i = -H; i < W + H; i += 110) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + H * .45, H); x.stroke(); } x.restore();
+  const logo = safe ? null : await loadImg('logo-mark.png');
+  x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = `800 92px ${CF}`;
+  const lw = x.measureText('NOSKIP').width, lx = (W - lw - (logo ? 106 : 0)) / 2;
+  if (logo) x.drawImage(logo, lx, 150, 86, 86); x.fillText('NOSKIP', lx + (logo ? 106 : 0), 196);
+  // Karte
+  const cw = 700, ch = 1030, cx = (W - cw) / 2, cy = 320, P = [[.15, 0], [.85, 0], [1, .07], [1, .85], [.5, 1], [0, .85], [0, .07]];
+  const path = (ins = 0) => { x.beginPath(); P.forEach(([px, py], i) => { const X = cx + ins + px * (cw - 2 * ins), Y = cy + ins + py * (ch - 2 * ins); i ? x.lineTo(X, Y) : x.moveTo(X, Y); }); x.closePath(); };
+  x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 60; x.shadowOffsetY = 24; path();
+  g = x.createLinearGradient(cx, cy, cx + cw * .7, cy + ch); g.addColorStop(0, b); g.addColorStop(.48, a); g.addColorStop(.74, b); g.addColorStop(1, a); x.fillStyle = g; x.fill(); x.restore();
+  x.save(); path(18); x.strokeStyle = t; x.globalAlpha = .28; x.lineWidth = 4; x.stroke(); x.restore();
+  x.fillStyle = t; x.textAlign = 'center';
+  x.font = `800 190px ${CF}`; x.fillText(String(st.ovr), cx + 170, cy + 200);
+  x.font = `800 66px ${CF}`; x.fillText((GOALS[u.goal] || GOALS.fit).c, cx + 170, cy + 330);
+  const ar = 160, ax = cx + 478, ay = cy + 262, av = !safe && imgOk(u.avatar) ? await loadImg(u.avatar, true) : null;
+  x.save(); x.beginPath(); x.arc(ax, ay, ar, 0, Math.PI * 2); x.closePath();
+  if (av) { x.clip(); const m = Math.min(av.naturalWidth, av.naturalHeight); x.drawImage(av, (av.naturalWidth - m) / 2, (av.naturalHeight - m) / 2, m, m, ax - ar, ay - ar, ar * 2, ar * 2); }
+  else { x.fillStyle = HUES[(Number.isInteger(u.avatarHue) ? u.avatarHue : hash(u.uid)) % HUES.length]; x.fill(); x.fillStyle = '#fff'; x.font = `800 170px ${CF}`; x.fillText(nameOf(u).trim().charAt(0).toUpperCase() || '?', ax, ay + 8); }
+  x.restore(); x.fillStyle = t;
+  fitText(x, nameOf(u), cw - 120, 96, 800, CF); x.fillText(nameOf(u), W / 2, cy + 560);
+  x.save(); x.globalAlpha = .35; x.fillRect(cx + 70, cy + 625, cw - 140, 3); x.restore();
+  const stl = [['kor', 'KÖR'], ['pro', 'PRO'], ['dis', 'DIS'], ['stk', 'STK'], ['gew', 'GEW'], ['akt', 'AKT']];
+  stl.forEach(([k, l], i) => { const col = i % 2, row = Math.floor(i / 2), bx = cx + 150 + col * 270, by = cy + 700 + row * 88; x.textAlign = 'right'; x.font = `800 72px ${CF}`; x.fillText(String(st[k] ?? '–'), bx + 70, by); x.textAlign = 'left'; x.font = `700 54px ${CF}`; x.fillText(l, bx + 88, by + 2); });
+  // Text unter der Karte
+  x.textAlign = 'center'; x.fillStyle = '#fff';
+  x.font = `800 84px ${CF}`; x.fillText(`LEVEL ${st.ovr} · ${tierName(st.ovr).toUpperCase()}`, W / 2, 1480);
+  x.font = `600 44px ${BF}`; x.fillStyle = 'rgba(255,255,255,.82)';
+  const line = [st.streak ? `${st.streak} ${st.streak === 1 ? 'Training' : 'Trainings'} in Folge` : '', st.rate != null ? `Quote ${Math.round(Math.min(1, st.rate) * 100)} %` : ''].filter(Boolean).join('  ·  ');
+  if (line) x.fillText(line, W / 2, 1560);
+  x.fillStyle = '#e0301e'; x.fillRect(W / 2 - 60, 1640, 120, 8);
+  x.fillStyle = '#fff'; x.font = `800 60px ${CF}`; x.fillText('KEIN SKIP. KEINE AUSREDEN.', W / 2, 1720);
+  x.font = `600 38px ${BF}`; x.fillStyle = 'rgba(255,255,255,.7)'; x.fillText(`Adde mich: @${u.username}`, W / 2, 1800);
+  try { return await new Promise((r, j) => { try { c.toBlob(r, 'image/png'); } catch (e) { j(e); } }); }
+  catch (e) { if (!safe) return storyBlob(u, st, true); throw e; }
+}
+async function prepShare() {
+  const u = me(); S.share = { busy: true };
+  try { const blob = await storyBlob(u, statsOf(S.uid)); if (!blob) throw new Error('blob'); S.share = { blob, url: URL.createObjectURL(blob), file: new File([blob], `noskip-${u.username}.png`, { type: 'image/png' }) }; }
+  catch (e) { S.share = { err: 'Bild konnte nicht erstellt werden.' }; }
+  if (S.sheet && S.sheet.type === 'share') renderSheet();
+}
+const canShareFile = f => { try { return !!(f && navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } };
+function sheetShare() {
+  const sh = S.share || {};
+  const body = sh.err ? `<p class="err">${esc(sh.err)}</p>` : !sh.url ? '<div class="share-prev"><p class="mute">Karte wird gebaut…</p></div>' : `<div class="share-prev"><img src="${sh.url}" alt="Deine NOSKIP-Karte als Story-Bild"></div>
+    <div class="btns">${canShareFile(sh.file) ? '<button class="btn pri" data-act="share-go">Teilen</button>' : ''}<a class="btn${canShareFile(sh.file) ? '' : ' pri'}" href="${sh.url}" download="${esc(sh.file.name)}">Bild speichern</a></div>
+    <p class="hint">${canShareFile(sh.file) ? 'Tipp auf „Teilen“ → Instagram → Story.' : 'Speichern und dann in Instagram als Story posten.'}</p>`;
+  return `${sheetHead('Karte teilen', 'Für deine Insta-Story')}${body}`;
+}
+
+// ---------- Freunde einladen ----------
+const inviteLink = () => `${SITE()}#add=${encodeURIComponent(me().username)}`;
+function sheetInvite() {
+  const link = inviteLink(); let qr = '';
+  try { const q = qrcode(0, 'M'); q.addData(link); q.make(); qr = q.createSvgTag({ cellSize: 8, margin: 2, scalable: true, alt: 'QR-Code zu deinem Einladungslink' }); } catch (e) { }
+  return `${sheetHead('Freunde einladen', 'Scannen oder Link schicken')}
+    <div class="qr">${qr}</div>
+    <p class="hint" style="text-align:center">Wer den Code scannt, landet direkt bei dir und kann dich adden.</p>
+    <div class="linkbox"><input readonly value="${esc(link)}" aria-label="Einladungslink" id="inv-link"><button class="btn sm" data-act="inv-copy">Kopieren</button></div>
+    ${navigator.share ? '<button class="btn pri wide" data-act="inv-share">Link teilen</button>' : ''}`;
+}
+function sheetInvited() {
+  const x = S.users[S.sheet.id]; if (!x) return sheetHead('Einladung');
+  const fs = following(me()).includes(x.uid);
+  return `${sheetHead('Du wurdest eingeladen')}
+    <div class="invited">${cardHTML(x, statsOf(x.uid), 'sm')}<p><b>${esc(nameOf(x))}</b> <span class="mute">@${esc(x.username)}</span> will mit dir trainieren.</p></div>
+    ${isFriend(S.uid, x.uid) ? '<p class="hint">Ihr seid schon Freunde.</p>' : fs ? '<p class="hint">Anfrage ist schon raus.</p>' : `<button class="btn pri wide" data-act="inv-add" data-v="${esc(x.uid)}">${following(x).includes(S.uid) ? 'Annehmen' : 'Adden'}</button>`}`;
+}
+function readInviteHash() {
+  const m = /^#add=([a-z0-9._]{3,20})$/i.exec(location.hash || '');
+  if (!m) return; try { localStorage.setItem('noskip-add', m[1].toLowerCase()); } catch (e) { }
+  try { history.replaceState(null, '', location.pathname); } catch (e) { }
+}
+function checkInvite() {
+  let n = null; try { n = localStorage.getItem('noskip-add'); } catch (e) { }
+  if (!n || !me() || S.view === 'ob' || S.sheet) return;
+  try { localStorage.removeItem('noskip-add'); } catch (e) { }
+  const x = Object.values(S.users).find(y => String(y.username).toLowerCase() === n);
+  if (x && x.uid !== S.uid) openSheet('invited', { id: x.uid });
+}
+
+// ---------- Level-Up-Animation ----------
+function levelUp(before, after) {
+  const u = me(); if (!u) return;
+  document.querySelector('.lvup')?.remove();
+  const tierUp = tier(after.ovr) !== tier(before.ovr);
+  const d = document.createElement('div'); d.className = 'lvup'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', `Level up auf ${after.ovr}`);
+  const bits = Array.from({ length: 26 }, (_, i) => `<i style="--x:${Math.round(Math.cos(i / 26 * 6.283) * (120 + (i * 37) % 90))}px;--y:${Math.round(Math.sin(i / 26 * 6.283) * (120 + (i * 53) % 90))}px;--c:${['#e0301e', '#f8e28d', '#3c78f0', '#fff'][i % 4]};--d:${(i % 5) * 40}ms"></i>`).join('');
+  d.innerHTML = `<div class="lvup-in"><p class="lvup-k">Level up</p>
+    <div class="flip"><div class="flip-i"><div class="face">${cardHTML(u, before)}</div><div class="face back">${cardHTML(u, after)}</div></div><div class="burst" aria-hidden="true">${bits}</div></div>
+    <p class="lvup-t"><span>${before.ovr}</span> → <b>${after.ovr}</b></p>${tierUp ? `<p class="lvup-tier">Neue Stufe: <b>${tierName(after.ovr)}</b></p>` : ''}
+    <button class="btn pri" type="button">Weiter</button></div>`;
+  const close = () => d.remove();
+  d.addEventListener('click', e => { if (e.target === d || e.target.closest('button')) close(); });
+  document.body.appendChild(d); setTimeout(() => { const b = d.querySelector('button'); if (b) b.focus(); }, 50);
 }
 
 // ---------- Mitteilungen ----------
@@ -593,6 +760,19 @@ function notifs() {
       else if (men && men.test(c.text)) out.push({ t: 'mention', ts, who: [c.author_id], key: k, c });
     }
   }
+  // Sus auf meine Trainings, Fake-Urteil, Nachweise von Freunden, Anstupser
+  for (const [k, v] of Object.entries(S.sus)) {
+    const [o, d] = k.split('|');
+    if (o === mid) {
+      const w = Object.entries(v).filter(([x]) => x !== mid).sort((a, b) => b[1] - a[1]); if (!w.length) continue;
+      const si = susInfo(k);
+      out.push({ t: 'sus', ts: w[0][1], who: w.map(x => x[0]), key: k, si });
+      if (si.st === 'fake') out.push({ t: 'fake', ts: si.end, who: si.who, key: k });
+    } else if (v[mid]) {
+      const l = postOf(k); if (l && l.proofAt > v[mid]) out.push({ t: 'proof', ts: l.proofAt, who: [o], key: k });
+    }
+  }
+  for (const n of S.nudges) if (n.to_id === mid && n.from_id !== mid) out.push({ t: 'nudge', ts: Date.parse(n.created_at) || 0, who: [n.from_id] });
   for (const x of Object.values(S.users)) {
     if (x.uid === mid || !following(x).includes(mid)) continue;
     const tIn = S.fts[x.uid + '|' + mid] || 0, tOut = S.fts[mid + '|' + x.uid] || 0;
@@ -623,16 +803,30 @@ function notifHTML(n, fresh) {
     clike: `${nameList(n.who)} gefällt dein Kommentar:${q}`,
     req: `${nameList(n.who)} will dich adden.`,
     acc: `${nameList(n.who)} hat deine Anfrage angenommen. Ihr seid jetzt Freunde.`,
-    friend: `${nameList(n.who)} hat dich geaddet. Ihr seid jetzt Freunde.`
+    friend: `${nameList(n.who)} hat dich geaddet. Ihr seid jetzt Freunde.`,
+    sus: `${nameList(n.who)} ${many ? 'finden' : 'findet'} ${post} sus 🤨${n.si && n.si.st === 'frozen' ? ' Deine XP sind eingefroren. Lade einen Nachweis hoch.' : n.si && n.si.st === 'ok' ? ` Ab ${SUS_MIN} Stimmen werden die XP eingefroren.` : ''}`,
+    fake: `${post.replace(/^dein /, 'Dein ').replace(/^deinen /, 'Dein ')} wurde als Fake gewertet und zählt nicht.`,
+    proof: `${nameList(n.who)} hat einen Nachweis hochgeladen. Passt es? Dann nimm dein 🤨 zurück.`,
+    nudge: `${nameList(n.who)} hat dich angestupst 👉 Heute steht Training an.`
   }[n.t];
   const av = many ? `<span class="av-stack">${avatar(S.users[n.who[1]], 's')}${avatar(S.users[n.who[0]], 's')}</span>` : avatar(S.users[n.who[0]], 's');
   const l = n.key && postOf(n.key), thumb = l && imgOk(l.photo) ? `<img class="nt-ph" src="${esc(l.photo)}" alt="" loading="lazy">` : '';
-  const open = n.key ? `data-act="n-open" data-v="${esc(n.key)}"${n.c ? ` data-c="${esc(n.pid || n.c.parent_id || n.c.id)}"` : ''}` : `data-act="user" data-v="${esc(n.who[0])}"`;
+  const open = n.key && ['sus', 'fake', 'proof'].includes(n.t) ? `data-act="post-open" data-v="${esc(n.key)}"` : n.key ? `data-act="n-open" data-v="${esc(n.key)}"${n.c ? ` data-c="${esc(n.pid || n.c.parent_id || n.c.id)}"` : ''}` : n.t === 'nudge' ? `data-act="go" data-v="feed"` : `data-act="user" data-v="${esc(n.who[0])}"`;
   const side = n.t === 'req' ? `<span class="nt-btns"><button class="btn sm pri" data-act="follow" data-v="${esc(n.who[0])}">Annehmen</button><button class="btn sm ghost" data-act="ignore" data-v="${esc(n.who[0])}">Ablehnen</button></span>` : '';
   return `<div class="nt${fresh ? ' new' : ''}"><button class="nt-main" ${open}>${av}<span class="nt-t">${txt} <time>${n.ts ? fmtShort(n.ts) : ''}</time></span>${thumb}</button>${side}</div>`;
 }
 // Update-Liste im Testphase-Kasten
-const UPDATES = ['Mitteilungen Feed hinzugefügt mit Glocken Symbol oben rechts', 'Auf Kommentare antworten ist nun möglich', 'Neues Kommentar Fenster hinzugefügt'];
+const UPDATES = [
+  'Sus-Knopf 🤨: Freunde können ein Training anzweifeln. Ab 2 Stimmen werden die XP eingefroren, mit Nachweis-Foto kannst du dich verteidigen. Nach 48 Std. zählt es sonst als Fake.',
+  'Anstupsen 👉: Freunde, die heute noch trainieren müssen, auf ihrem Profil anstupsen',
+  'Profil neu mit Tabs: Übersicht, Fortschritt, Kalender',
+  'Deine Spielerkarte als Insta-Story teilen',
+  'Freunde einladen per Link und QR-Code',
+  'Level-Up-Animation, wenn du aufsteigst',
+  'Roter Punkt am Plan-Tab, solange du noch keinen Trainingsplan hast',
+  'Usernamen und Namen mit Beleidigungen sind nicht mehr erlaubt'
+];
+const UPDATES_OLD = ['Mitteilungen Feed hinzugefügt mit Glocken Symbol oben rechts', 'Auf Kommentare antworten ist nun möglich', 'Neues Kommentar Fenster hinzugefügt'];
 function viewNotif() {
   const all = notifs(), seen = S.nOpenSeen || 0, reqs = all.filter(n => n.t === 'req'), rest = all.filter(n => n.t !== 'req');
   const day = Date.now() - 864e5, wk = Date.now() - 7 * 864e5;
@@ -640,8 +834,8 @@ function viewNotif() {
   const used = new Set(); let body = '';
   for (const [h, f] of groups) { const l = rest.filter(n => !used.has(n) && f(n)); l.forEach(n => used.add(n)); if (l.length) body += `<div class="sec"><h2>${h}</h2><div class="nts">${l.map(n => notifHTML(n, h === 'Neu')).join('')}</div></div>`; }
   return `<div class="beta" role="note"><b>🧪 Testphase</b><p>NOSKIP befindet sich noch in der Entwicklung. Aktuell (seit 28.11) befindet sich die App in der Testphase (für ca. 1-2 Wochen). Manches kann sich noch ändern sowie die Stats. Bugs und Ideen gern direkt melden.</p>
-    <div class="upd-log"><h3>Updates</h3><ul>${UPDATES.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>
-    ${pushBanner()}
+    <div class="upd-log"><h3>Neue Updates</h3><ul>${UPDATES.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <details><summary>Alte Updates</summary><ul>${UPDATES_OLD.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div></div>
     ${reqs.length ? `<div class="sec"><h2>Freundschaftsanfragen <small>${reqs.length}</small></h2><div class="nts">${reqs.map(n => notifHTML(n, n.ts > seen)).join('')}</div></div>` : ''}
     ${body || (reqs.length ? '' : `<div class="sec"><h2>Mitteilungen</h2></div><div class="empty"><h3>Noch nichts los</h3><p class="mute">Hier landen Hypes, Kommentare, Antworten und Anfragen.</p></div>`)}`;
 }
@@ -717,6 +911,12 @@ function cardHTML(u, st, cls = '') {
   const stats = [['kor', 'KÖR'], ['pro', 'PRO'], ['dis', 'DIS'], ['stk', 'STK'], ['gew', 'GEW'], ['akt', 'AKT']];
   return `<div class="fut ${tier(st.ovr)} ${cls}" role="img" aria-label="Spielerkarte ${esc(nameOf(u))}, Level ${st.ovr}"><div class="fut-head"><div><div class="fut-ovr">${st.ovr}</div><div class="fut-pos">${esc((GOALS[u.goal] || GOALS.fit).c)}</div>${svg(GOALS[u.goal] ? u.goal : 'fit', 'fut-goal')}</div><div class="fut-pic">${avatar(u)}</div></div><div class="fut-name">${esc(nameOf(u))}</div><div class="fut-stats">${stats.map(([k, l]) => `<div><b>${st[k] ?? '–'}</b>${l}</div>`).join('')}</div></div>`;
 }
+function nudgeBtn(id) {
+  if (!S.v5 || !isFriend(S.uid, id)) return '';
+  const st = dayStatus(S.users[id], logMap(id), today(), today());
+  if (st !== 'open') return '';
+  return nudgedToday(id) ? '<span class="btn sm ghost" aria-disabled="true">Angestupst ✓</span>' : `<button class="btn sm pri" data-act="nudge" data-v="${esc(id)}">👉 Anstupsen</button>`;
+}
 function viewProfile(id) {
   const u = S.users[id], own = id === S.uid, st = statsOf(id), vis = canSee(id), b = u.body || {};
   const age = b.by ? NOW_Y - b.by : null, bf = bodyFat(u);
@@ -725,7 +925,8 @@ function viewProfile(id) {
   const head = `${own ? '' : `<div class="pad"><button class="back" data-act="back">${svg('left')}<span>Zurück</span></button></div>`}
     <section class="phead"><div class="cardcol">${cardHTML(u, st)}${vis ? xpBar(st) : ''}</div><div class="pinfo"><h1>${esc(nameOf(u))}</h1><p class="mute">@${esc(u.username)}${u.demo ? ' · Beispiel' : ''}</p>${u.bio ? `<p>${esc(u.bio)}</p>` : ''}
       <div class="facts"><span class="tag">${esc(u.goal === 'other' && u.goalText ? u.goalText : (GOALS[u.goal] || GOALS.fit).n)}</span>${vis && age ? `<span class="tag">${age} J.</span>` : ''}${vis && b.h ? `<span class="tag">${esc(b.h)} cm</span>` : ''}${vis && b.w ? `<span class="tag">${fmtKg(Number(b.w))}</span>` : ''}${vis && bf ? `<span class="tag">KFA ${bf.est ? '~' : ''}${String(bf.v).replace('.', ',')} %</span>` : ''}${vis && b.dir ? `<span class="tag">Ziel: ${esc(DIRS[b.dir] || '')}</span>` : ''}<span class="tag">${tierName(st.ovr)}</span></div>
-      <div class="btns">${own ? '<button class="btn sm" data-act="prof-open">Profil bearbeiten</button><button class="btn sm" data-act="body-open">Körper & Ziel</button>' : rel}<button class="btn sm ghost" data-act="level-open" data-v="${esc(id)}">Wie zählt das Level?</button></div></div></section>`;
+      <div class="btns">${own ? '<button class="btn sm" data-act="prof-open">Profil bearbeiten</button><button class="btn sm" data-act="body-open">Körper & Ziel</button>' : rel + nudgeBtn(id)}</div>
+      <div class="btns">${own ? `<button class="btn sm pri" data-act="share-open">${svg('share')} Karte teilen</button><button class="btn sm" data-act="invite-open">${svg('qr')} Freunde einladen</button>` : ''}<button class="btn sm ghost" data-act="level-open" data-v="${esc(id)}">Wie zählt das Level?</button></div></div></section>`;
   if (!vis) return head + `<div class="empty" style="margin-top:16px"><h3>Nur für Freunde</h3><p class="mute">Wenn ihr euch gegenseitig addet, siehst du Plan, Gewichte, Skips und Fortschritt.</p></div>`;
   const L = S.logs[id] || [], tk = today(), since = addDays(tk, -27), plan = u.plan || {};
   const skips = L.filter(l => l.status === 'skip').slice(0, 5);
@@ -736,20 +937,20 @@ function viewProfile(id) {
   const allL = logsAllTime(id), at = allL ? allTimeStats(u, allL) : null;
   const skips28 = L.filter(l => l.status === 'skip' && l.date >= since).length + (st.missed || 0);
   const pc = r => r == null ? '–' : Math.round(Math.min(1, r) * 100) + ' %';
-  return head + `<div class="sec"><div class="kv">
+  const tabs = [['over', 'Übersicht'], ['prog', 'Fortschritt'], ['cal', 'Kalender']], pt = tabs.some(x => x[0] === S.ptab) ? S.ptab : 'over';
+  const tabBar = `<div class="tabs ptabs" role="tablist">${tabs.map(([k, l]) => `<button class="tab" role="tab" data-act="ptab" data-v="${k}" aria-selected="${pt === k}">${l}</button>`).join('')}</div>`;
+  const content = pt === 'prog' ? `<div class="sec"><h2>Fortschritt <small>erster Satz → bester Satz</small></h2>${prog.length ? `<div>${prog.slice(0, 12).map(x => `<div class="pr"><span><b class="prn">${esc(x.n)}</b><br><span class="small mute">Start ${fmtDate(x.f.d || tk)}: ${x.f.w ? setTxt(x.f) : esc(x.f.r) + ' Wdh.'}</span></span><span style="text-align:right"><b>${x.b.w ? setTxt(x.b) : esc(x.b.r) + ' Wdh.'}</b>${x.imp > 0.001 ? '<br><span class="tag grn">gesteigert</span>' : ''}</span></div>`).join('')}</div>` : `<p class="hint">${own ? 'Trag beim Check-in deine Sätze ein.' : 'Noch keine Übungen eingetragen.'}</p>`}</div>
+    <div class="sec"><h2>Verlauf</h2>
+      <div class="box"><b>Level</b>${trend(oh, x => esc(x.v), 'Kurve ab der zweiten Änderung.')}</div>
+      <div class="box" style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Körpergewicht</b>${own ? '<button class="btn sm" data-act="weight-open">Gewicht eintragen</button>' : ''}</div>${trend(wh, x => fmtKg(Number(x.v)), own ? 'Kurve ab dem zweiten Eintrag.' : 'Noch nicht genug Einträge.')}</div></div>` : pt === 'cal' ? `<div class="sec"><h2>Trainingskalender <small>letzte 8 Wochen</small></h2>${heatmap(id)}</div>` : `<div class="sec"><div class="kv">
       <div><b>${at ? at.done : '…'}</b><span>Trainings</span><small>insgesamt</small></div>
       <div><b>${pc(st.rate)}</b><span>Quote</span><small>4 Wochen<br>gesamt ${at ? pc(at.rate) : '…'}</small></div>
       <div><b>${st.streak || 0}</b><span>In Folge</span><small>aktuell</small></div>
       <div><b>${at ? at.skips + at.missed : '…'}</b><span>Skips</span><small>insgesamt<br>4 Wochen: ${skips28}</small></div></div>
     <div class="infoline">${info('stats')}<span>Was bedeuten die Zahlen?</span></div></div>
-    <div class="sec"><h2>Trainingskalender</h2>${heatmap(id)}</div>
     <div class="sec"><h2>Aktiver Plan ${own ? '<button class="btn sm" data-act="go" data-v="plan">Pläne</button>' : ''}</h2>${ap ? `<p style="margin:-4px 0 10px"><span class="tag yel" style="font-size:15px">${esc(ap.name)}</span> <span class="tag">${esc((GOALS[ap.kind] || GOALS.fit).n)}</span> <span class="tag">${ap.flex ? 'flexibel' : 'fest'}</span></p>${ap.flex ? (() => { const m = logMap(id); return `<div class="list">${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(tk, i), p = planFor(u, k, m); return `<div class="row" style="cursor:default;${i === 0 ? 'font-weight:700' : ''}"><span class="rank" style="font-size:16px;width:64px;text-align:left">${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : WD[wd(k)] + ' ' + fmtDate(k)}</span><span class="grow"><b>${p ? esc(p.title || 'Training') : '<span class="mute">Ruhetag</span>'}</b>${p && p.items && p.items.length ? `<span>${esc(p.items.map(x => x.n + (x.w ? ' ' + fmtKg(Number(x.w)) : '')).join(' · '))}</span>` : ''}</span></div>`; }).join('')}</div>`; })() : planDaysHTML(ap, false).replace('<div class="week">', '<div class="week" style="padding:0">')}` : '<p class="hint">Noch kein Plan angelegt.</p>'}</div>
-    <div class="sec"><h2>Fortschritt <small>erster Satz → bester Satz</small></h2>${prog.length ? `<div>${prog.slice(0, 12).map(x => `<div class="pr"><span><b class="prn">${esc(x.n)}</b><br><span class="small mute">Start ${fmtDate(x.f.d || tk)}: ${x.f.w ? setTxt(x.f) : esc(x.f.r) + ' Wdh.'}</span></span><span style="text-align:right"><b>${x.b.w ? setTxt(x.b) : esc(x.b.r) + ' Wdh.'}</b>${x.imp > 0.001 ? '<br><span class="tag grn">gesteigert</span>' : ''}</span></div>`).join('')}</div>` : `<p class="hint">${own ? 'Trag beim Check-in deine Sätze ein.' : 'Noch keine Übungen eingetragen.'}</p>`}</div>
-    <div class="sec"><h2>Verlauf</h2>
-      <div class="box"><b>Level</b>${trend(oh, x => esc(x.v), 'Kurve ab der zweiten Änderung.')}</div>
-      <div class="box" style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Körpergewicht</b>${own ? '<button class="btn sm" data-act="weight-open">Gewicht eintragen</button>' : ''}</div>${trend(wh, x => fmtKg(Number(x.v)), own ? 'Kurve ab dem zweiten Eintrag.' : 'Noch nicht genug Einträge.')}</div></div>
-    <div class="sec"><h2>Letzte Skips</h2>${skips.length ? `<div class="list">${skips.map(l => `<div class="row" style="cursor:default"><span class="grow"><b>${WDL[wd(l.date)]}, ${fmtDate(l.date)} · ${esc(l.title || 'Training')}</b>${l.note ? `<span>„${esc(l.note)}“</span>` : ''}</span><span class="tag ${l.reason === 'lazy' ? 'red' : 'yel'}">${esc(reasonName(l.reason))}</span></div>`).join('')}</div>` : '<p class="hint">Keine Skips. Respekt.</p>'}</div>
-    ${own ? `<div class="sec"><h2>Konto</h2><div class="list"><div class="row" style="cursor:default"><span class="grow"><b>E-Mail</b><span>${esc(S.email || '–')}</span></span></div>${pushRow()}</div><div class="btns" style="margin-top:12px"><button class="btn" data-act="pw-open">Passwort ändern</button><button class="btn dark" data-act="logout">Ausloggen</button></div><button class="btn ghost wide danger" style="margin-top:10px" data-act="del-open">Konto löschen</button><p class="hint" style="margin-top:12px;text-align:center">App-Version ${esc(APP_VERSION)}</p></div>` : ''}`;
+    <div class="sec"><h2>Letzte Skips</h2>${skips.length ? `<div class="list">${skips.map(l => `<div class="row" style="cursor:default"><span class="grow"><b>${WDL[wd(l.date)]}, ${fmtDate(l.date)} · ${esc(l.title || 'Training')}</b>${l.note ? `<span>„${esc(l.note)}“</span>` : ''}</span><span class="tag ${l.reason === 'lazy' ? 'red' : 'yel'}">${esc(reasonName(l.reason))}</span></div>`).join('')}</div>` : '<p class="hint">Keine Skips. Respekt.</p>'}</div>`;
+  return head + tabBar + content + `${own ? `<div class="sec"><h2>Konto</h2><div class="list"><div class="row" style="cursor:default"><span class="grow"><b>E-Mail</b><span>${esc(S.email || '–')}</span></span></div>${pushRow()}</div><div class="btns" style="margin-top:12px"><button class="btn" data-act="pw-open">Passwort ändern</button><button class="btn dark" data-act="logout">Ausloggen</button></div><button class="btn ghost wide danger" style="margin-top:10px" data-act="del-open">Konto löschen</button><p class="hint" style="margin-top:12px;text-align:center">App-Version ${esc(APP_VERSION)}</p></div>` : ''}`;
 }
 function blankForm(u) {
   const b = (u && u.body) || {};
@@ -782,7 +983,19 @@ function checkBody(f) {
   if (f.bf && !(num(f.bf) >= 3 && num(f.bf) <= 60)) return 'KFA zwischen 3 und 60 %.';
   return '';
 }
-const usernameErr = n => { if (!/^[a-z0-9._]{3,20}$/.test(n)) return 'Username: 3–20 Zeichen, nur a–z, 0–9, Punkt, Unterstrich.'; if (Object.values(S.users).some(x => x.uid !== S.uid && String(x.username).toLowerCase() === n)) return 'Username ist schon vergeben.'; return ''; };
+// ---------- Namensfilter (gleiche Regeln wie in der Datenbank, Update 5) ----------
+const NAME_BAD = ['nigger','nigga','niger','neger','negar','nigah','hurensohn','hurenson','hurenkind','hure','fotze','fotz',  'bastard','basstard','wichser','wixer','wichs','arschloch','arschgesicht','misgeburt','mongo','spast','schwuchtel','kanake','kanacke',  'zigeuner','judensau','hitler','nazi','sieghei','fick','fuck','motherfucker','cunt','whore','slut','bitch','faggot','retard',  'orospu','orospucocugu','siktir','yarak','yarrak','amina','aminakoyim','aminakoyum','sharmuta','sharmota','kahba','kelb','pussy','penis','vagina'];
+const NAME_WORD = ['amk','fag','kus','kuss','pic','sau','opfer','nutte'];
+const NAME_RES = ['admin','administrator','noskip','noskipteam','support','moderator','mod','oficial','official','ofiziel','team','system'];
+const normName = t => String(t || '').toLowerCase().replace(/ß/g, 'ss').replace(/[äöüàáâèéêìíîòóôùúû0134578@$!]/g, ch => 'aouaaaeeeiiiooouuuoieastbasi'['äöüàáâèéêìíîòóôùúû0134578@$!'.indexOf(ch)]).replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1');
+function nameBlocked(t) {
+  const n = normName(t);
+  if (NAME_RES.some(r => normName(r) === n)) return true;
+  if (NAME_BAD.some(b => n.includes(normName(b)))) return true;
+  return String(t || '').toLowerCase().split(/[^a-z0-9äöüß]+/).some(w => w && NAME_WORD.some(x => normName(x) === normName(w)));
+}
+const nameErr = n => !n ? 'Wie heißt du?' : nameBlocked(n) ? 'Dieser Name ist nicht erlaubt. Bitte bleib freundlich.' : '';
+const usernameErr = n => { if (!/^[a-z0-9._]{3,20}$/.test(n)) return 'Username: 3–20 Zeichen, nur a–z, 0–9, Punkt, Unterstrich.'; if (nameBlocked(n)) return 'Dieser Username ist nicht erlaubt. Bitte bleib freundlich.'; if (Object.values(S.users).some(x => x.uid !== S.uid && String(x.username).toLowerCase() === n)) return 'Username ist schon vergeben.'; return ''; };
 
 function viewOnboarding() {
   const o = S.ob;
@@ -819,7 +1032,7 @@ function renderSheet() {
   const r = $('#sheetRoot');
   if (!S.sheet) { r.innerHTML = ''; document.body.style.overflow = ''; return; }
   const ae = document.activeElement, id = ae && r.contains(ae) && ae.id, ss = id && ae.selectionStart, se = id && ae.selectionEnd, sc = $('.sheet', r) ? $('.sheet', r).scrollTop : 0;
-  const t = S.sheet.type, body = t === 'cm' ? sheetComments() : t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : t === 'bf' ? sheetBf() : t === 'info' ? sheetInfo() : sheetLevel();
+  const t = S.sheet.type, body = t === 'cm' ? sheetComments() : t === 'post' ? sheetPost() : t === 'share' ? sheetShare() : t === 'invite' ? sheetInvite() : t === 'invited' ? sheetInvited() : t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : t === 'bf' ? sheetBf() : t === 'info' ? sheetInfo() : sheetLevel();
   r.innerHTML = `<div class="scrim" data-act="scrim"><div class="sheet${t === 'cm' ? ' cm-sheet' : ''}" role="dialog" aria-modal="true" tabindex="-1"><div class="grab"></div>${body}</div></div>`;
   document.body.style.overflow = 'hidden';
   $('.sheet', r).scrollTop = sc;
@@ -978,9 +1191,10 @@ function sheetLevel() {
   const x = st.xp, w = x && x.week, per = perTraining(activePlan(u));
   return `${sheetHead(`Level ${st.ovr}`, own ? 'So funktioniert dein Level' : `Level von ${esc(nameOf(u))}`)}
     ${full && x ? `${xpBar(st)}
+    ${x.prev && x.prev.items.length ? `<div class="box"><b>Letzte Woche <small class="mute">wird 5 Tage nach Wochenende fest verbucht</small></b>${x.prev.items.map(it => row(`${WD[wd(it.k)]} · ${esc(it.t)}`, sx(it.xp), it.xp >= 0 ? 'var(--grnt)' : 'var(--redt)')).join('')}${row('<b>Zusammen</b>', sx(x.prev.xp))}</div>` : ''}
     <div class="box"><b>Diese Woche</b>${w.items.length ? w.items.map(it => row(`${WD[wd(it.k)]} · ${esc(it.t)}`, sx(it.xp), it.xp >= 0 ? 'var(--grnt)' : 'var(--redt)')).join('') : '<p class="hint">Noch nichts passiert diese Woche.</p>'}${w.half ? '<p class="hint">Ab Level 80 zählen Plus-XP halb.</p>' : ''}${row('<b>Zusammen</b>', sx(w.xp))}</div>
     ${x.log.length ? `<div><b>Letzte Wochen</b><div class="list" style="margin-top:6px">${x.log.slice(-6).reverse().map(l => `<div class="row" style="cursor:default"><span class="grow"><b>Woche ab ${fmtDate(l.wk)}</b><span>${l.n} von ${l.p} Trainings</span></span><b style="color:${l.xp >= 0 ? 'var(--grnt)' : 'var(--redt)'}">${sx(l.xp)}</b></div>`).join('')}</div></div>` : ''}` : '<p class="hint">Details sehen nur Freunde.</p>'}
-    <div class="box" style="gap:2px;padding:10px 12px"><b>So gibt's XP</b>${row(`Training aus deinem Plan`, `+${per}`)}${row('Extra-Training am Ruhetag', '+10')}${row('Gewicht gesteigert', '+15')}${row('Gewogen, Richtung Ziel', '+25')}${row('Skip mit Grund', '0')}${row('„Keine Lust“', '−25')}${row('Tag ohne Eintrag', '−25')}</div>
+    <div class="box" style="gap:2px;padding:10px 12px"><b>So gibt's XP</b>${row(`Training aus deinem Plan`, `+${per}`)}${row('Extra-Training am Ruhetag', '+10')}${row('Gewicht gesteigert', '+15')}${row('Gewogen, Richtung Ziel', '+25')}${row('Skip mit Grund', '0')}${row('„Keine Lust“', '−25')}${row('Tag ohne Eintrag', '−25')}${row('Angezweifelt (ab 2× 🤨)', 'eingefroren')}${row('Als Fake gewertet', '−25')}</div>
     <dl class="dl small"><dt>1 Level</dt><dd>100 XP</dd><dt>Pro Woche</dt><dd>höchstens +200 und −100 XP</dd><dt>Ab Level 80</dt><dd>Plus-XP zählen halb</dd><dt>Start</dt><dd>Grundlevel aus deinen Körperdaten</dd></dl>
     <dl class="dl small"><dt>KÖR</dt><dd>Körper</dd><dt>PRO</dt><dd>Steigerung</dd><dt>DIS</dt><dd>Quote, 4 Wochen</dd><dt>STK</dt><dd>Streak</dd><dt>GEW</dt><dd>Körperziel</dd><dt>AKT</dt><dd>Trainings, 4 Wochen</dd></dl>
     <p class="hint">Bronze &lt; 50 · Silber 50+ · Gold 65+ · In Form 75+ · Ikone 85+</div>`;
@@ -1004,14 +1218,15 @@ document.addEventListener('click', async ev => {
   if (act === 'close') return closeSheet();
   if (act === 'go') return go(v);
   if (act === 'back') return go(S.prevView || 'feed');
-  if (act === 'user') { if (v === S.uid) return go('profile'); S.prevView = S.view === 'user' ? S.prevView : S.view; S.viewUser = v; return go('user'); }
+  if (act === 'ptab') { S.ptab = v; return render(); }
+  if (act === 'user') { S.ptab = 'over'; if (v === S.uid) return go('profile'); S.prevView = S.view === 'user' ? S.prevView : S.view; S.viewUser = v; return go('user'); }
   if (act === 'sq') { S.sq = v; return render(); }
   if (act === 'bind') { const st = S[a.dataset.p]; st[a.dataset.b] = v; st.err = ''; return a.dataset.p === 'ob' ? render() : renderSheet(); }
   // onboarding
   if (act === 'ob-back') { S.ob.step--; S.ob.err = ''; render(); return window.scrollTo(0, 0); }
   if (act === 'ob-next') {
     const o = S.ob; o.name = o.name.trim(); o.username = o.username.trim().toLowerCase();
-    o.err = o.step === 0 ? (!o.name ? 'Wie heißt du?' : usernameErr(o.username)) : o.step === 1 ? (!o.goal ? 'Wähl ein Ziel.' : '') : checkBody(o);
+    o.err = o.step === 0 ? (nameErr(o.name) || usernameErr(o.username)) : o.step === 1 ? (!o.goal ? 'Wähl ein Ziel.' : '') : checkBody(o);
     if (!o.err) o.step++;
     render(); return window.scrollTo(0, 0);
   }
@@ -1025,6 +1240,7 @@ document.addEventListener('click', async ev => {
       await store.saveUser(u);
       S.ob = null; S.view = 'plan'; render(); window.scrollTo(0, 0);
       toast('Profil steht. Jetzt deinen ersten Plan.');
+      try { if (localStorage.getItem('noskip-add')) { setTimeout(checkInvite, 300); return; } } catch (e) { }
       setTimeout(() => { if (S.view === 'plan' && me() && !plansOf(me()).plans.length) { S.np = { name: '', kind: me().goal || 'gym', tpl: 'empty', err: '' }; openSheet('np'); } }, 600);
     } catch (e) { o.busy = false; o.err = errMsg(e); render(); }
     return;
@@ -1090,7 +1306,7 @@ document.addEventListener('click', async ev => {
   if (act === 'ed-noav') { S.ed.avatar = ''; S.ed.avatarBlob = null; return renderSheet(); }
   if (act === 'prof-save') {
     const e = S.ed; e.name = e.name.trim(); e.username = e.username.trim().toLowerCase();
-    e.err = !e.name ? 'Name fehlt.' : usernameErr(e.username); if (e.err) return renderSheet();
+    e.err = nameErr(e.name) || usernameErr(e.username); if (e.err) return renderSheet();
     let av = e.avatar; if (e.avatarBlob) { try { av = await uploadAvatar(e.avatarBlob); } catch (x) { return toast(errMsg(x)); } }
     if (await saveMe(u => { Object.assign(u, { name: e.name, username: e.username, bio: e.bio.trim().slice(0, 140), goal: e.goal, goalText: e.goal === 'other' ? e.goalText.trim().slice(0, 30) : '', avatar: av }); }, 'Profil gespeichert.')) closeSheet();
     return;
@@ -1130,6 +1346,19 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (act === 'cm-reply-x') { const k = a.dataset.k, d = S.cmDraft[k] || ''; S.cmReply[k] = null; S.cmDraft[k] = d.replace(/^@[a-z0-9._]+\s*/i, ''); return renderSheet(); }
+  if (act === 'post-open') return openSheet('post', { key: v });
+  if (act === 'share-open') { openSheet('share'); return prepShare(); }
+  if (act === 'share-go') { const f = S.share && S.share.file; try { await navigator.share({ files: [f], title: 'NOSKIP' }); } catch (e) { if (e && e.name !== 'AbortError') toast('Teilen hat nicht geklappt. Speicher das Bild.'); } return; }
+  if (act === 'invite-open') return openSheet('invite');
+  if (act === 'inv-copy') { const l = inviteLink(); try { await navigator.clipboard.writeText(l); toast('Link kopiert.'); } catch (e) { const i = $('#inv-link'); if (i) { i.select(); toast('Link markiert. Jetzt kopieren.'); } } return; }
+  if (act === 'inv-share') { try { await navigator.share({ title: 'NOSKIP', text: `Trainier mit mir auf NOSKIP. Kein Skip, keine Ausreden 💪`, url: inviteLink() }); } catch (e) { } return; }
+  if (act === 'inv-add') { try { const fm = following(S.users[v]).includes(S.uid); await store.follow(v); toast(fm ? 'Ihr seid jetzt Freunde.' : 'Anfrage geschickt.'); closeSheet(); } catch (e) { toast(errMsg(e)); } return; }
+  if (act === 'sus') {
+    const [o] = v.split('|'), on = !(S.sus[v] || {})[S.uid];
+    try { await store.sus(v); toast(on ? `Angezweifelt. Ab ${SUS_MIN} Stimmen werden die XP von ${nameOf(S.users[o])} eingefroren.` : 'Sus zurückgenommen.'); } catch (e) { toast(errMsg(e)); refresh(); }
+    return;
+  }
+  if (act === 'nudge') { if (nudgedToday(v)) return; try { await store.nudge(v); toast(`${nameOf(S.users[v])} wurde angestupst 👉`); } catch (e) { toast(errMsg(e)); refresh(); } return; }
   if (act === 'cm-like') { try { await store.clike(v); } catch (e) { toast(errMsg(e)); refresh(); } return; }
   if (act === 'cm-del') { try { await store.delComment(a.dataset.k, v); } catch (e) { toast(errMsg(e)); refresh(); } return; }
   if (act === 'bf-guide') { const p = a.dataset.p, st = S[p]; if (!st) return; const bfIn = $(`#${p}-bf`); if (bfIn) st.bf = bfIn.value; S.bfPrev = S.sheet; S.sheet = null; return openSheet('bf', { p, sex: st.sex || 'm' }); }
@@ -1226,6 +1455,13 @@ document.addEventListener('change', async ev => {
       Object.assign(S.ci, { photo: r.dataUrl, blob: r.blob, verified: !file.lastModified || Date.now() - file.lastModified < 20 * 6e4 });
       return renderSheet();
     }
+    if (t.dataset.proof) {
+      if (file.lastModified && Date.now() - file.lastModified > 20 * 6e4) return toast('Der Nachweis muss ein gerade aufgenommenes Foto sein.');
+      const now = new Date(), r = await makeJpeg(file, { max: 900, q: .72, stamp: `NOSKIP · Nachweis · ${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}` });
+      toast('Nachweis wird hochgeladen…');
+      try { await store.proof(t.dataset.proof, r.blob); toast('Nachweis hochgeladen. Deine Freunde bekommen Bescheid.'); } catch (e) { toast(errMsg(e)); }
+      return;
+    }
     if (t.dataset.img) { const r = await makeJpeg(file, { max: 320, square: true, q: .82 }); const st = S[t.dataset.img]; st.avatar = r.dataUrl; st.avatarBlob = r.blob; return t.dataset.img === 'ob' ? render() : renderSheet(); }
   } catch (e) { toast('Bild konnte nicht gelesen werden.'); }
 });
@@ -1244,7 +1480,7 @@ document.addEventListener('submit', async ev => {
   }
   const f = ev.target.closest('[data-form]'); if (!f) return; ev.preventDefault(); const k = f.dataset.form; if (S.lg && !S.lg.busy) submitAuth(k); });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.sheet) closeSheet(); });
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1), v = h === 'profil' ? 'profile' : h; if (['feed', 'squad', 'plan', 'profile', 'notif'].includes(v) && v !== S.view && me()) go(v); });
+window.addEventListener('hashchange', () => { if (/^#add=/.test(location.hash)) { readInviteHash(); return checkInvite(); } const h = location.hash.slice(1), v = h === 'profil' ? 'profile' : h; if (['feed', 'squad', 'plan', 'profile', 'notif'].includes(v) && v !== S.view && me()) go(v); });
 
 // ---------- render ----------
 function render(reason) {
@@ -1276,6 +1512,7 @@ async function handleSession(session) {
   S.lg = null; S.ready = false; render();
   try { await loadAll(); } catch (e) { S.netNote = 'Keine Verbindung zum Server. Lade die Seite gleich neu.'; }
   S.ready = true;
+  setTimeout(checkInvite, 400);
   const h = location.hash.slice(1); if (['feed', 'squad', 'plan'].includes(h)) S.view = h; else if (h === 'profil') S.view = 'profile'; else if (h === 'notif') { S.nOpenSeen = nSeen(); S.view = 'notif'; setTimeout(markSeen, 500); }
   render();
   pollT = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 45000);
@@ -1291,7 +1528,7 @@ async function checkVersion() {
   } catch (e) { }
 }
 function boot() {
-  render(); setTimeout(checkVersion, 2000);
+  readInviteHash(); render(); setTimeout(checkVersion, 2000);
   if (!window.supabase) { S.ready = true; S.fatal = 'Die App konnte nicht geladen werden. Prüf dein Internet und lade neu.'; return render(); }
   sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'PASSWORD_RECOVERY') { S.recovery = true; S.lg = blankLg(); }
