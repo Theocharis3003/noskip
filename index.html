@@ -252,12 +252,13 @@ nav.tabbar .dot{position:absolute;top:4px;right:calc(50% - 18px);width:9px;heigh
 .cal i{display:grid;place-items:center;aspect-ratio:1;border-radius:7px;background:var(--sur);font:700 13px/1 var(--cond);font-style:normal;color:var(--mute);max-height:46px}
 .cal i.done{background:var(--grn);color:#fff}.cal i.skip{background:var(--red);color:#fff}
 .cal i.miss{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 28%,transparent) 0 3px,transparent 3px 7px);box-shadow:inset 0 0 0 2px var(--red);color:var(--redt)}
-.cal i.rest{background:var(--sur2);color:var(--mute)}
+.cal i.rest{background:var(--blue);color:#fff}
+.cal i.restf{background:color-mix(in srgb,var(--blue) 22%,transparent);color:var(--bluet)}
 .cal i.open,.cal i.plan{background:none;box-shadow:inset 0 0 0 2px var(--yel);color:var(--ink)}
 .cal i.pre,.cal i.future{background:none;color:color-mix(in srgb,var(--mute) 60%,transparent)}
 .cal i.now{outline:2.5px solid var(--ink);outline-offset:1px}
 .legend i.lg{width:14px;height:14px;border-radius:4px;display:inline-block}
-.lg.done{background:var(--grn)}.lg.skip{background:var(--red)}.lg.miss{box-shadow:inset 0 0 0 2px var(--red);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 28%,transparent) 0 2px,transparent 2px 5px)}.lg.rest{background:var(--sur2)}.lg.open{box-shadow:inset 0 0 0 2px var(--yel)}.lg.now{outline:2px solid var(--ink);outline-offset:-2px}
+.lg.done{background:var(--grn)}.lg.skip{background:var(--red)}.lg.miss{box-shadow:inset 0 0 0 2px var(--red);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 28%,transparent) 0 2px,transparent 2px 5px)}.lg.rest{background:var(--blue)}.lg.open{box-shadow:inset 0 0 0 2px var(--yel)}.lg.now{outline:2px solid var(--ink);outline-offset:-2px}
 .trend{display:grid;gap:4px}
 .tr-lab{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--mute)}
 .tr-lab b{color:var(--ink)}
@@ -2967,7 +2968,7 @@ function discipline(u, logs, tk) {
 // ---------- XP: 100 XP = 1 Level, sofort pro Aktion ----------
 const monday = k => addDays(k, -(wd(k) - 1));
 const baseOf = u => Math.round(10 + .6 * (physical(u).kor ?? 40));
-const XP = { extra: 10, pr: 15, prMax: 50, body: 25, bodyMax: 50, lazy: 25, miss: 25, trainMax: 100, gainMax: 200, lossMax: 100 };
+const XP = { extra: 0, pr: 15, prMax: 50, body: 25, bodyMax: 50, lazy: 25, miss: 25, trainMax: 100, gainMax: 200, lossMax: 100 };
 const perTraining = pl => Math.round(100 / Math.max(1, trainDays(pl) || 4));
 function weekXP(u, m, ws, tk, lvlStart) {
   const created = u.created || ws, items = [];
@@ -2981,7 +2982,7 @@ function weekXP(u, m, ws, tk, lvlStart) {
     } else if (st === 'done') {
       done++; if (p) planned++;
       const g = p ? perTraining(planOn(u, k)) : XP.extra; train += g;
-      items.push({ k, t: p ? (m[k].title || p.title || 'Training') : 'Extra-Training', xp: g });
+      if (p) items.push({ k, t: m[k].title || p.title || 'Training', xp: g });
       const n = (m[k].prs || []).length; if (n) { prs += n * XP.pr; items.push({ k, t: n === 1 ? 'Gewicht gesteigert' : `${n} Übungen gesteigert`, xp: n * XP.pr }); }
     } else if (st === 'skip') { if (p) planned++; if (m[k].reason === 'lazy') { pen += XP.lazy; items.push({ k, t: '„Keine Lust“-Skip', xp: -XP.lazy }); } }
     else if (st === 'miss') { planned++; pen += XP.miss; items.push({ k, t: m[k] ? 'Training als Fake gewertet' : 'Kein Eintrag', xp: -XP.miss }); }
@@ -3052,7 +3053,7 @@ function computeStats(u, logs, tk = today()) {
 
 if (typeof module !== 'undefined') module.exports = { settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
 
-const APP_VERSION = '2026.11.29-1919';
+const APP_VERSION = '2026.11.29-1928';
 // ---------- NOSKIP app ----------
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3546,7 +3547,7 @@ function todayCard() {
   if (l && l.status === 'done') return `<section class="today done mini"><div class="mini-h"><span class="mini-ok">${svg('check')}</span><div><b>${esc(l.title || 'Training')} ist drin.</b><span>${date}${l.prs && l.prs.length ? ` · gesteigert: ${esc(l.prs.map(x => x.n).join(', '))}` : ''}</span></div></div>${weekLine()}</section>`;
   if (l && l.status === 'skip') return `<section class="today skip"><p class="mute">${date} · geskippt</p><h1>Heute geskippt: ${esc(reasonName(l.reason))}</h1><p>Deine Freunde sehen den Grund.${(() => { const ap = activePlan(u); if (!ap || !ap.flex) return ''; const nx = planFor(u, addDays(tk, 1), m); return nx ? ` Dein Plan ist flexibel: Morgen ist ${esc(nx.title || 'Training')} dran.` : ''; })()}</p><div class="btns"><button class="btn" data-act="ci-open">Doch noch trainieren</button><button class="btn" data-act="skip-undo">Skip zurücknehmen</button></div></section>`;
   const ap = activePlan(u);
-  if (!p) return `<section class="today rest"><p class="mute">${date}${ap ? ' · ' + esc(ap.name) : ''}</p><h1>Ruhetag</h1>${weekLine()}<div class="btns"><button class="btn" data-act="ci-open">Freies Training eintragen</button>${!ap || !trainDays(ap) ? '<button class="btn" data-act="go" data-v="plan">Plan erstellen</button>' : ''}</div></section>`;
+  if (!p) return `<section class="today rest"><p class="mute">${date}${ap ? ' · ' + esc(ap.name) : ''}</p><h1>Ruhetag</h1><p>${!ap || !trainDays(ap) ? 'Noch kein Trainingsplan. Leg einen an, dann geht\'s los.' : 'Heute wird nicht trainiert. Erholung gehört dazu.'}</p>${weekLine()}${!ap || !trainDays(ap) ? '<div class="btns"><button class="btn" data-act="go" data-v="plan">Plan erstellen</button></div>' : ''}</section>`;
   return `<section class="today"><p class="mute">${date} · ${ap ? esc(ap.name) : 'steht im Plan'}</p><h1>Heute: ${esc(p.title || 'Training')}</h1>
     ${p.items && p.items.length ? `<ul>${p.items.slice(0, 6).map(i => `<li>${esc(i.n)}</li>`).join('')}</ul>` : ''}
     ${weekLine()}<div class="btns"><button class="btn pri" data-act="ci-open">Check-in mit Foto</button><button class="btn" data-act="skip-open">Skippen</button></div></section>`;
@@ -3902,7 +3903,9 @@ const UPDATES = [
   'Freunde einladen per Link und QR-Code',
   'Level-Up-Animation, wenn du aufsteigst',
   'Roter Punkt am Plan-Tab, solange du noch keinen Trainingsplan hast',
-  'Usernamen und Namen mit Beleidigungen sind nicht mehr erlaubt'
+  'Usernamen und Namen mit Beleidigungen sind nicht mehr erlaubt',
+  'Ruhetag ist jetzt Ruhetag: kein Training eintragen',
+  'Ruhetage im Kalender jetzt blau'
 ];
 const UPDATES_OLD = ['Mitteilungen Feed hinzugefügt mit Glocken Symbol oben rechts', 'Auf Kommentare antworten ist nun möglich', 'Neues Kommentar Fenster hinzugefügt'];
 function viewNotif() {
@@ -3971,7 +3974,7 @@ function heatmap(id) {
   if (cMon > start) start = cMon;
   const weeks = []; for (let k = start; k <= thisMon; k = addDays(k, 7)) weeks.push(k);
   const TT = { done: 'trainiert', skip: 'geskippt', miss: 'verpasst ohne Grund', rest: 'Ruhetag', open: 'heute, noch offen', plan: 'kommt noch', pre: 'vor dem Start', future: 'kommt noch' };
-  const rows = weeks.map(w => `<span class="wk">${w === thisMon ? 'diese Woche' : 'ab ' + fmtDate(w)}</span>${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(w, i), st = dayStatus(u, m, k, tk); return `<i class="${st} ${k === tk ? 'now' : ''}" title="${WDL[wd(k)]}, ${fmtDate(k)}: ${TT[st] || ''}">${parseD(k).getDate()}</i>`; }).join('')}`).join('');
+  const rows = weeks.map(w => `<span class="wk">${w === thisMon ? 'diese Woche' : 'ab ' + fmtDate(w)}</span>${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(w, i), st = dayStatus(u, m, k, tk); return `<i class="${st}${st === 'future' && k >= (u.created || k) ? ' restf' : ''} ${k === tk ? 'now' : ''}" title="${WDL[wd(k)]}, ${fmtDate(k)}: ${TT[st] || ''}">${parseD(k).getDate()}</i>`; }).join('')}`).join('');
   return `<div class="cal" role="img" aria-label="Trainingskalender"><span></span>${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="dh">${WD[d]}</span>`).join('')}${rows}</div>
     <div class="legend"><span><i class="lg done"></i>trainiert</span><span><i class="lg skip"></i>geskippt (mit Grund)</span><span><i class="lg miss"></i>im Plan, aber nichts eingetragen</span><span><i class="lg rest"></i>Ruhetag</span><span><i class="lg open"></i>geplant, noch offen</span><span><i class="lg now"></i>heute</span></div>`;
 }
@@ -4271,7 +4274,7 @@ function sheetLevel() {
     ${x.prev && x.prev.items.length ? `<div class="box"><b>Letzte Woche <small class="mute">wird 5 Tage nach Wochenende fest verbucht</small></b>${x.prev.items.map(it => row(`${WD[wd(it.k)]} · ${esc(it.t)}`, sx(it.xp), it.xp >= 0 ? 'var(--grnt)' : 'var(--redt)')).join('')}${row('<b>Zusammen</b>', sx(x.prev.xp))}</div>` : ''}
     <div class="box"><b>Diese Woche</b>${w.items.length ? w.items.map(it => row(`${WD[wd(it.k)]} · ${esc(it.t)}`, sx(it.xp), it.xp >= 0 ? 'var(--grnt)' : 'var(--redt)')).join('') : '<p class="hint">Noch nichts passiert diese Woche.</p>'}${w.half ? '<p class="hint">Ab Level 80 zählen Plus-XP halb.</p>' : ''}${row('<b>Zusammen</b>', sx(w.xp))}</div>
     ${x.log.length ? `<div><b>Letzte Wochen</b><div class="list" style="margin-top:6px">${x.log.slice(-6).reverse().map(l => `<div class="row" style="cursor:default"><span class="grow"><b>Woche ab ${fmtDate(l.wk)}</b><span>${l.n} von ${l.p} Trainings</span></span><b style="color:${l.xp >= 0 ? 'var(--grnt)' : 'var(--redt)'}">${sx(l.xp)}</b></div>`).join('')}</div></div>` : ''}` : '<p class="hint">Details sehen nur Freunde.</p>'}
-    <div class="box" style="gap:2px;padding:10px 12px"><b>So gibt's XP</b>${row(`Training aus deinem Plan`, `+${per}`)}${row('Extra-Training am Ruhetag', '+10')}${row('Gewicht gesteigert', '+15')}${row('Gewogen, Richtung Ziel', '+25')}${row('Skip mit Grund', '0')}${row('„Keine Lust“', '−25')}${row('Tag ohne Eintrag', '−25')}${row('Angezweifelt (ab 2× 🤨)', 'eingefroren')}${row('Als Fake gewertet', '−25')}</div>
+    <div class="box" style="gap:2px;padding:10px 12px"><b>So gibt's XP</b>${row(`Training aus deinem Plan`, `+${per}`)}${row('Gewicht gesteigert', '+15')}${row('Gewogen, Richtung Ziel', '+25')}${row('Skip mit Grund', '0')}${row('„Keine Lust“', '−25')}${row('Tag ohne Eintrag', '−25')}${row('Angezweifelt (ab 2× 🤨)', 'eingefroren')}${row('Als Fake gewertet', '−25')}</div>
     <dl class="dl small"><dt>1 Level</dt><dd>100 XP</dd><dt>Pro Woche</dt><dd>höchstens +200 und −100 XP</dd><dt>Ab Level 80</dt><dd>Plus-XP zählen halb</dd><dt>Start</dt><dd>Grundlevel aus deinen Körperdaten</dd></dl>
     <dl class="dl small"><dt>KÖR</dt><dd>Körper</dd><dt>PRO</dt><dd>Steigerung</dd><dt>DIS</dt><dd>Quote, 4 Wochen</dd><dt>STK</dt><dd>Streak</dd><dt>GEW</dt><dd>Körperziel</dd><dt>AKT</dt><dd>Trainings, 4 Wochen</dd></dl>
     <p class="hint">Bronze &lt; 50 · Silber 50+ · Gold 65+ · In Form 75+ · Ikone 85+</div>`;
@@ -4323,7 +4326,12 @@ document.addEventListener('click', async ev => {
     return;
   }
   // check-in
-  if (act === 'ci-open') { if (!me()) return; return startCheckin(); }
+  if (act === 'ci-open') {
+    if (!me()) return;
+    const u = me(), m = logMap(S.uid), tk = today(), ap = activePlan(u);
+    if (!(m[tk] && m[tk].status === 'done') && !planFor(u, tk, m)) return toast(!ap || !trainDays(ap) ? 'Erstell zuerst einen Trainingsplan.' : 'Heute ist Ruhetag. Erhol dich, morgen geht\'s weiter.');
+    return startCheckin();
+  }
   if (act === 'ci-addex') { S.ci.items.push({ n: '', sets: [{ w: '', r: '' }] }); renderSheet(); const el = $(`#ci-n-${S.ci.items.length - 1}`); if (el) el.focus(); return; }
   if (act === 'ci-delex') { S.ci.items.splice(+a.dataset.i, 1); return renderSheet(); }
   if (act === 'ci-addset') { const it = S.ci.items[+a.dataset.i], l = it.sets[it.sets.length - 1] || { w: '', r: '' }; it.sets.push({ ...l }); return renderSheet(); }

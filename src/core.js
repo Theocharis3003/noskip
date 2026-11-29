@@ -180,7 +180,7 @@ function discipline(u, logs, tk) {
 // ---------- XP: 100 XP = 1 Level, sofort pro Aktion ----------
 const monday = k => addDays(k, -(wd(k) - 1));
 const baseOf = u => Math.round(10 + .6 * (physical(u).kor ?? 40));
-const XP = { extra: 10, pr: 15, prMax: 50, body: 25, bodyMax: 50, lazy: 25, miss: 25, trainMax: 100, gainMax: 200, lossMax: 100 };
+const XP = { extra: 0, pr: 15, prMax: 50, body: 25, bodyMax: 50, lazy: 25, miss: 25, trainMax: 100, gainMax: 200, lossMax: 100 };
 const perTraining = pl => Math.round(100 / Math.max(1, trainDays(pl) || 4));
 function weekXP(u, m, ws, tk, lvlStart) {
   const created = u.created || ws, items = [];
@@ -194,7 +194,7 @@ function weekXP(u, m, ws, tk, lvlStart) {
     } else if (st === 'done') {
       done++; if (p) planned++;
       const g = p ? perTraining(planOn(u, k)) : XP.extra; train += g;
-      items.push({ k, t: p ? (m[k].title || p.title || 'Training') : 'Extra-Training', xp: g });
+      if (p) items.push({ k, t: m[k].title || p.title || 'Training', xp: g });
       const n = (m[k].prs || []).length; if (n) { prs += n * XP.pr; items.push({ k, t: n === 1 ? 'Gewicht gesteigert' : `${n} Übungen gesteigert`, xp: n * XP.pr }); }
     } else if (st === 'skip') { if (p) planned++; if (m[k].reason === 'lazy') { pen += XP.lazy; items.push({ k, t: '„Keine Lust“-Skip', xp: -XP.lazy }); } }
     else if (st === 'miss') { planned++; pen += XP.miss; items.push({ k, t: m[k] ? 'Training als Fake gewertet' : 'Kein Eintrag', xp: -XP.miss }); }
