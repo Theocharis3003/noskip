@@ -359,7 +359,7 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 
 /* ---------- Mitteilungen ---------- */
 .beta{margin:16px 16px 0;padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--yel) 60%,var(--line));background:color-mix(in srgb,var(--yel) 16%,var(--bg));font-size:14px;line-height:1.4}
-.beta b{display:block;font:800 16px/1.2 var(--cond);letter-spacing:.02em;text-transform:uppercase;margin-bottom:2px}
+.beta>b{display:block;font:800 16px/1.2 var(--cond);letter-spacing:.02em;text-transform:uppercase;margin-bottom:2px}
 .beta p{margin:0}
 .nts{display:grid}
 .nt{display:flex;align-items:center;gap:8px;margin:0 -16px;padding:0 16px}
@@ -374,3 +374,9 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .av-stack .av{position:absolute;width:30px;height:30px;font-size:14px;box-shadow:0 0 0 2px var(--bg)}
 .av-stack .av:first-child{top:0;right:0}
 .av-stack .av:last-child{bottom:0;left:0}
+.upd-log{margin-top:10px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--yel) 50%,var(--line))}
+.upd-log h3{margin:0 0 4px;font:800 14px/1.2 var(--cond);letter-spacing:.04em;text-transform:uppercase}
+.upd-i p{margin:6px 0 2px}
+.upd-i ul{margin:0;padding-left:18px;display:grid;gap:2px}
+.upd-log details{margin-top:8px}
+.upd-log summary{cursor:pointer;font-weight:700;color:var(--mute);min-height:32px;display:flex;align-items:center}

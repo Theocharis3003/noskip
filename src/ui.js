@@ -535,7 +535,7 @@ function sheetComments() {
     const lk = S.clikes[c.id] || {}, n = Object.keys(lk).length, liked = !!lk[S.uid], canDel = c.author_id === S.uid || owner === S.uid;
     return `<div class="cmt${rep ? ' rep' : ''}" id="cmt-${esc(c.id)}"><button class="cmt-av" data-act="cm-user" data-v="${esc(c.author_id)}" aria-label="Profil von ${esc(cmName(c.author_id))}">${avatar(S.users[c.author_id], 's')}</button>
       <div class="cmt-b"><p class="cmt-h"><b>${esc(cmName(c.author_id))}</b><span>${fmtShort(cmTs(c))}</span></p><p class="cmt-x">${cmText(c.text)}</p>
-      <p class="cmt-a">${S.v4 ? `<button data-act="cm-reply" data-v="${esc(c.id)}" data-k="${esc(key)}">Antworten</button>` : ''}${canDel ? `<button data-act="cm-del" data-v="${esc(c.id)}" data-k="${esc(key)}">Löschen</button>` : ''}</p></div>
+      <p class="cmt-a"><button data-act="cm-reply" data-v="${esc(c.id)}" data-k="${esc(key)}">Antworten</button>${canDel ? `<button data-act="cm-del" data-v="${esc(c.id)}" data-k="${esc(key)}">Löschen</button>` : ''}</p></div>
       ${S.v4 ? `<button class="heart" data-act="cm-like" data-v="${esc(c.id)}" aria-pressed="${liked}" aria-label="${liked ? 'Gefällt mir nicht mehr' : 'Gefällt mir'}">${svg('heart')}<span>${n || ''}</span></button>` : ''}</div>`;
   };
   const list = top.map(c => {
@@ -615,13 +615,21 @@ function notifHTML(n, fresh) {
   const side = n.t === 'req' ? `<span class="nt-btns"><button class="btn sm pri" data-act="follow" data-v="${esc(n.who[0])}">Annehmen</button><button class="btn sm ghost" data-act="ignore" data-v="${esc(n.who[0])}">Ablehnen</button></span>` : '';
   return `<div class="nt${fresh ? ' new' : ''}"><button class="nt-main" ${open}>${av}<span class="nt-t">${txt} <time>${n.ts ? fmtShort(n.ts) : ''}</time></span>${thumb}</button>${side}</div>`;
 }
+// Update-Protokoll für den Testphase-Kasten (neueste zuerst)
+const UPDATES = [
+  { d: '29.11.', t: 'Mitteilungen & Kommentare', l: ['Mitteilungen-Feed hinter der Glocke oben: Hypes, Kommentare, Antworten, Likes und Freundschaftsanfragen', 'Auf Kommentare antworten, mit @Erwähnung', 'Neues Kommentar-Fenster mit Herz-Likes, Emojis und eingeklappten Antworten', 'Push für Hypes, Antworten, Likes und Anfragen'] },
+  { d: 'Davor', t: 'Push, Statistiken & Pläne', l: ['Push-Benachrichtigungen, wenn Freunde trainieren, skippen oder kommentieren', 'Kommentare unter Check-ins und Skips', 'Statistiken für alle Zeit und die letzten 4 Wochen', 'Level mit XP-Balken', 'Mehrere Pläne, fest oder flexibel, Trainingstage kopieren'] }
+];
+const updHTML = u => `<div class="upd-i"><p><b>${esc(u.d)}</b> ${esc(u.t)}</p><ul>${u.l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
 function viewNotif() {
   const all = notifs(), seen = S.nOpenSeen || 0, reqs = all.filter(n => n.t === 'req'), rest = all.filter(n => n.t !== 'req');
   const day = Date.now() - 864e5, wk = Date.now() - 7 * 864e5;
   const groups = [['Neu', n => n.ts > seen], ['Heute', n => n.ts > day], ['Diese Woche', n => n.ts > wk], ['Früher', () => true]];
   const used = new Set(); let body = '';
   for (const [h, f] of groups) { const l = rest.filter(n => !used.has(n) && f(n)); l.forEach(n => used.add(n)); if (l.length) body += `<div class="sec"><h2>${h}</h2><div class="nts">${l.map(n => notifHTML(n, h === 'Neu')).join('')}</div></div>`; }
-  return `<div class="beta" role="note"><b>🧪 Testphase</b><p>NOSKIP ist noch in Entwicklung. Manches kann ruckeln oder sich noch ändern. Bugs und Ideen gern direkt melden.</p></div>
+  return `<div class="beta" role="note"><b>🧪 Testphase</b><p>NOSKIP ist noch in Entwicklung. Manches kann ruckeln oder sich noch ändern. Bugs und Ideen gern direkt melden.</p>
+    <div class="upd-log"><h3>Updates</h3>${UPDATES.map((u, i) => i === 0 ? updHTML(u) : '').join('')}
+    ${UPDATES.length > 1 ? `<details><summary>Frühere Updates</summary>${UPDATES.slice(1).map(updHTML).join('')}</details>` : ''}</div></div>
     ${pushBanner()}
     ${reqs.length ? `<div class="sec"><h2>Freundschaftsanfragen <small>${reqs.length}</small></h2><div class="nts">${reqs.map(n => notifHTML(n, n.ts > seen)).join('')}</div></div>` : ''}
     ${body || (reqs.length ? '' : `<div class="sec"><h2>Mitteilungen</h2></div><div class="empty"><h3>Noch nichts los</h3><p class="mute">Hier landen Hypes, Kommentare, Antworten und Anfragen.</p></div>`)}`;
