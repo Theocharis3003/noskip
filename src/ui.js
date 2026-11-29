@@ -840,6 +840,7 @@ function notifHTML(n, fresh) {
 }
 // Update-Liste im Testphase-Kasten
 const UPDATES = [
+  'GUI, UI und UX Verbesserung',
   'Sus-Knopf 🤨: Freunde können ein Training anzweifeln. Ab 2 Stimmen werden die XP eingefroren, mit Nachweis-Foto kannst du dich verteidigen. Nach 48 Std. zählt es sonst als Fake.',
   'Anstupsen 👉: Freunde, die heute noch trainieren müssen, auf ihrem Profil anstupsen',
   'Neues Profildesign mit Menüleiste',
@@ -881,9 +882,9 @@ function viewSquad() {
       ${pend.length ? `<div class="sec"><h2>Angefragt</h2><div class="list">${pend.map(id => { const x = S.users[id]; return `<div class="row" style="cursor:default">${avatar(x, 's')}<span class="grow"><b>${esc(nameOf(x))}</b><span>wartet auf Bestätigung</span></span><button class="btn sm ghost" data-act="unfollow" data-v="${esc(id)}">Zurückziehen</button></div>`; }).join('')}</div></div>` : ''}`;
   } else {
     const q = S.search.trim().toLowerCase();
-    const all = Object.values(S.users).filter(x => x.uid !== S.uid && (!q || nameOf(x).toLowerCase().includes(q) || String(x.username || '').toLowerCase().includes(q)));
+    const qq = q.replace(/^@/, ''), all = qq.length < 2 ? [] : Object.values(S.users).filter(x => x.uid !== S.uid && (nameOf(x).toLowerCase().includes(qq) || String(x.username || '').toLowerCase().includes(qq)));
     body = `<div class="sec"><label class="f" for="sq-search">Name oder @username<input id="sq-search" type="search" placeholder="z. B. jonas" value="${esc(S.search)}" autocomplete="off"></label>
-      <div class="list" style="margin-top:12px">${all.length ? all.map(x => { const fs = following(u).includes(x.uid), fm = following(x).includes(S.uid); const b = isFriend(S.uid, x.uid) ? '<span class="tag grn">Freunde</span>' : fs ? `<button class="btn sm ghost" data-act="unfollow" data-v="${esc(x.uid)}">Angefragt</button>` : `<button class="btn sm ${fm ? 'pri' : ''}" data-act="follow" data-v="${esc(x.uid)}">${fm ? 'Annehmen' : 'Adden'}</button>`; return `<div class="row" style="cursor:default"><button class="back" style="padding:0" data-act="user" data-v="${esc(x.uid)}">${avatar(x, 's')}</button><span class="grow"><b>${esc(nameOf(x))}</b><span>@${esc(x.username)} · ${esc((GOALS[x.goal] || GOALS.fit).n)}</span></span>${b}</div>`; }).join('') : '<p class="hint" style="padding:12px 0">Niemand gefunden. Lad deine Freunde zur App ein.</p>'}</div></div>`;
+      <div class="list" style="margin-top:12px">${all.length ? all.map(x => { const fs = following(u).includes(x.uid), fm = following(x).includes(S.uid); const b = isFriend(S.uid, x.uid) ? '<span class="tag grn">Freunde</span>' : fs ? `<button class="btn sm ghost" data-act="unfollow" data-v="${esc(x.uid)}">Angefragt</button>` : `<button class="btn sm ${fm ? 'pri' : ''}" data-act="follow" data-v="${esc(x.uid)}">${fm ? 'Annehmen' : 'Adden'}</button>`; return `<div class="row" style="cursor:default"><button class="back" style="padding:0" data-act="user" data-v="${esc(x.uid)}">${avatar(x, 's')}</button><span class="grow"><b>${esc(nameOf(x))}</b><span>@${esc(x.username)} · ${esc((GOALS[x.goal] || GOALS.fit).n)}</span></span>${b}</div>`; }).join('') : qq.length < 2 ? '<p class="hint" style="padding:12px 0">Gib mindestens 2 Buchstaben vom Namen oder @username ein.</p>' : '<p class="hint" style="padding:12px 0">Niemand gefunden. Lad deine Freunde zur App ein.</p>'}</div></div>`;
   }
   return `<div class="sec" style="padding-bottom:0"><h1>Squad</h1></div><div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button class="tab" role="tab" data-act="sq" data-v="${k}" aria-selected="${S.sq === k}">${l}${k === 'friends' && reqs.length ? `<span class="badge">${reqs.length}</span>` : ''}</button>`).join('')}</div>${body}`;
 }
