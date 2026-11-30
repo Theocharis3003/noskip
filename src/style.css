@@ -463,3 +463,39 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .mi-ic svg{width:18px;height:18px}
 .mi-t{flex:1;min-width:0;display:grid}
 .mi-t b{font-size:16px}.mi-t span{font-size:13px;color:var(--mute)}
+
+/* ---------- Pause, Streak, Wochenleiste, Ring-Anstupsen ---------- */
+.today.pause{background:linear-gradient(135deg,#6b4fd8,#3f2ea6);color:#fff}
+.today.pause .mute{color:#e6defc}
+.tag.pause{background:color-mix(in srgb,#6b4fd8 18%,transparent);color:#4a35b8;font-weight:700}
+@media (prefers-color-scheme:dark){.tag.pause{color:#cfc3ff}}
+.cal i.pause,.lg.pause{background:#6b4fd8;color:#fff}
+.st-pause{--rc:#6b4fd8;--rt:#6b4fd8}
+.streak-warn{margin:0;font-weight:700;font-size:15px}
+.flame{display:flex;align-items:center;gap:2px;height:36px;padding:0 8px;border:0;border-radius:999px;background:color-mix(in srgb,#ff7a1a 16%,transparent);color:var(--ink);font-size:17px;cursor:pointer}
+.flame b{font:800 19px/1 var(--cond)}
+.ring-w{position:relative;flex:none;scroll-snap-align:start}
+.ring-n{position:absolute;top:40px;right:-2px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:2px solid var(--bg);background:var(--yel);font-size:15px;cursor:pointer;padding:0}
+.ring-n.done{background:var(--sur2);font-size:13px;font-weight:800;color:var(--mute)}
+.wstrip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.ws{display:grid;gap:2px;justify-items:center;text-align:center;padding:8px 2px;border-radius:10px;background:var(--sur);min-width:0}
+.ws b{font-size:12px}
+.ws span{font-size:11px;line-height:1.2;color:var(--mute);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws.tr{background:color-mix(in srgb,var(--red) 12%,var(--bg));border:1px solid color-mix(in srgb,var(--red) 35%,transparent)}
+.ws.tr span{color:var(--ink);font-weight:600}
+.ws.now{outline:2px solid var(--ink);outline-offset:-2px}
+.ws.done{background:color-mix(in srgb,var(--grn) 20%,var(--bg));border-color:var(--grn)}
+.back span{white-space:nowrap}
+/* Karte ohne Foto: sauberer Kreis statt Verlauf-Klecks */
+.fut-pic .av:not(:has(img)){border-radius:50%;width:84%;height:84%;margin:8% 0 0 8%;-webkit-mask-image:none;mask-image:none;font-size:3.2em;box-shadow:inset 0 0 0 .12em rgba(255,255,255,.35)}
+/* Doppeltipp-Hype */
+.ph[data-dbl]{touch-action:manipulation;position:relative}
+.dbl{position:fixed;z-index:45;font-size:96px;pointer-events:none;transform:translate(-50%,-50%);animation:dbl .9s ease-out both;filter:drop-shadow(0 6px 18px rgba(0,0,0,.35))}
+@keyframes dbl{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}25%{transform:translate(-50%,-50%) scale(1.15);opacity:1}55%{transform:translate(-50%,-50%) scale(.95)}100%{transform:translate(-50%,-80%) scale(1);opacity:0}}
+/* Pull-to-Refresh */
+.ptr{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:50%;z-index:40;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:0;transform:translate(-50%,-50px);transition:opacity .15s;pointer-events:none;color:var(--mute)}
+.ptr svg{width:22px;height:22px}
+.ptr.on{opacity:1}.ptr.go{color:var(--red)}
+.ptr.spin svg{animation:ptrspin .7s linear infinite}
+@keyframes ptrspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.dbl,.ptr.spin svg{animation:none}}

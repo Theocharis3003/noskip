@@ -1,7 +1,9 @@
 // ---------- NOSKIP core: dates, level system, demo data ----------
 const pad = n => String(n).padStart(2, '0');
 const dkey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const today = () => dkey(new Date());
+// Der App-Tag beginnt um 5 Uhr: Check-ins bis 4:59 zählen noch für den Vortag
+const DAY_START_H = 5;
+const today = () => dkey(new Date(Date.now() - DAY_START_H * 36e5));
 const parseD = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (k, n) => { const d = parseD(k); d.setDate(d.getDate() + n); return dkey(d); };
 const wd = k => { const g = parseD(k).getDay(); return g === 0 ? 7 : g; }; // 1 = Mo … 7 = So
@@ -148,10 +150,14 @@ function bodyPts(u) {
   if (b.dir === 'gain') return clamp(ch * 1.5, -5, 8);
   const a = Math.abs(ch); return a <= 2 ? 3 : clamp(3 - (a - 2) * 1.5, -3, 3);
 }
+// Pause-Modus (Krank/Urlaub): hist.pauses = [{ from, to, kind }]
+const pausesOf = u => Array.isArray(u && u.hist && u.hist.pauses) ? u.hist.pauses : [];
+const pauseOn = (u, k) => pausesOf(u).find(p => p && k >= p.from && k <= p.to) || null;
 function dayStatus(u, m, k, tk) {
   const L = m[k];
   // Als Fake gewertet (Sus): zählt, als wäre nichts eingetragen
   if (L && !(L.status === 'done' && L.sus === 'fake')) return L.status === 'skip' ? 'skip' : 'done';
+  if (k >= (u.created || '2000-01-01') && pauseOn(u, k)) return 'pause';
   if (k > tk) return planFor(u, k, m) ? 'plan' : 'future';
   if (k < (u.created || '2000-01-01')) return 'pre';
   if (!planFor(u, k, m)) return 'rest';
@@ -169,7 +175,7 @@ function discipline(u, logs, tk) {
   let streak = 0;
   for (let i = 0; i < 70; i++) {
     const st = dayStatus(u, m, addDays(tk, -i), tk);
-    if (st === 'done') streak++; else if (st === 'rest' || st === 'open') continue; else break;
+    if (st === 'done') streak++; else if (st === 'rest' || st === 'open' || st === 'pause') continue; else break;
   }
   const rate = planned ? Math.min(1.15, done / planned) : null;
   let form = planned >= 3 ? (Math.min(rate, 1.1) - .7) * 20 : Math.min(3, done * .5);
@@ -263,4 +269,4 @@ function computeStats(u, logs, tk = today()) {
 }
 
 
-if (typeof module !== 'undefined') module.exports = { settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
+if (typeof module !== 'undefined') module.exports = { pauseOn, pausesOf, DAY_START_H, dayStatus, settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };

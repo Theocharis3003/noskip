@@ -483,6 +483,42 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .mi-t{flex:1;min-width:0;display:grid}
 .mi-t b{font-size:16px}.mi-t span{font-size:13px;color:var(--mute)}
 
+/* ---------- Pause, Streak, Wochenleiste, Ring-Anstupsen ---------- */
+.today.pause{background:linear-gradient(135deg,#6b4fd8,#3f2ea6);color:#fff}
+.today.pause .mute{color:#e6defc}
+.tag.pause{background:color-mix(in srgb,#6b4fd8 18%,transparent);color:#4a35b8;font-weight:700}
+@media (prefers-color-scheme:dark){.tag.pause{color:#cfc3ff}}
+.cal i.pause,.lg.pause{background:#6b4fd8;color:#fff}
+.st-pause{--rc:#6b4fd8;--rt:#6b4fd8}
+.streak-warn{margin:0;font-weight:700;font-size:15px}
+.flame{display:flex;align-items:center;gap:2px;height:36px;padding:0 8px;border:0;border-radius:999px;background:color-mix(in srgb,#ff7a1a 16%,transparent);color:var(--ink);font-size:17px;cursor:pointer}
+.flame b{font:800 19px/1 var(--cond)}
+.ring-w{position:relative;flex:none;scroll-snap-align:start}
+.ring-n{position:absolute;top:40px;right:-2px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:2px solid var(--bg);background:var(--yel);font-size:15px;cursor:pointer;padding:0}
+.ring-n.done{background:var(--sur2);font-size:13px;font-weight:800;color:var(--mute)}
+.wstrip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.ws{display:grid;gap:2px;justify-items:center;text-align:center;padding:8px 2px;border-radius:10px;background:var(--sur);min-width:0}
+.ws b{font-size:12px}
+.ws span{font-size:11px;line-height:1.2;color:var(--mute);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws.tr{background:color-mix(in srgb,var(--red) 12%,var(--bg));border:1px solid color-mix(in srgb,var(--red) 35%,transparent)}
+.ws.tr span{color:var(--ink);font-weight:600}
+.ws.now{outline:2px solid var(--ink);outline-offset:-2px}
+.ws.done{background:color-mix(in srgb,var(--grn) 20%,var(--bg));border-color:var(--grn)}
+.back span{white-space:nowrap}
+/* Karte ohne Foto: sauberer Kreis statt Verlauf-Klecks */
+.fut-pic .av:not(:has(img)){border-radius:50%;width:84%;height:84%;margin:8% 0 0 8%;-webkit-mask-image:none;mask-image:none;font-size:3.2em;box-shadow:inset 0 0 0 .12em rgba(255,255,255,.35)}
+/* Doppeltipp-Hype */
+.ph[data-dbl]{touch-action:manipulation;position:relative}
+.dbl{position:fixed;z-index:45;font-size:96px;pointer-events:none;transform:translate(-50%,-50%);animation:dbl .9s ease-out both;filter:drop-shadow(0 6px 18px rgba(0,0,0,.35))}
+@keyframes dbl{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}25%{transform:translate(-50%,-50%) scale(1.15);opacity:1}55%{transform:translate(-50%,-50%) scale(.95)}100%{transform:translate(-50%,-80%) scale(1);opacity:0}}
+/* Pull-to-Refresh */
+.ptr{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:50%;z-index:40;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:0;transform:translate(-50%,-50px);transition:opacity .15s;pointer-events:none;color:var(--mute)}
+.ptr svg{width:22px;height:22px}
+.ptr.on{opacity:1}.ptr.go{color:var(--red)}
+.ptr.spin svg{animation:ptrspin .7s linear infinite}
+@keyframes ptrspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.dbl,.ptr.spin svg{animation:none}}
+
 #app{padding-top:env(safe-area-inset-top,0px)}
 </style>
 </head>
@@ -2794,7 +2830,9 @@ var qrcode = function() {
 // ---------- NOSKIP core: dates, level system, demo data ----------
 const pad = n => String(n).padStart(2, '0');
 const dkey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const today = () => dkey(new Date());
+// Der App-Tag beginnt um 5 Uhr: Check-ins bis 4:59 zählen noch für den Vortag
+const DAY_START_H = 5;
+const today = () => dkey(new Date(Date.now() - DAY_START_H * 36e5));
 const parseD = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (k, n) => { const d = parseD(k); d.setDate(d.getDate() + n); return dkey(d); };
 const wd = k => { const g = parseD(k).getDay(); return g === 0 ? 7 : g; }; // 1 = Mo … 7 = So
@@ -2941,10 +2979,14 @@ function bodyPts(u) {
   if (b.dir === 'gain') return clamp(ch * 1.5, -5, 8);
   const a = Math.abs(ch); return a <= 2 ? 3 : clamp(3 - (a - 2) * 1.5, -3, 3);
 }
+// Pause-Modus (Krank/Urlaub): hist.pauses = [{ from, to, kind }]
+const pausesOf = u => Array.isArray(u && u.hist && u.hist.pauses) ? u.hist.pauses : [];
+const pauseOn = (u, k) => pausesOf(u).find(p => p && k >= p.from && k <= p.to) || null;
 function dayStatus(u, m, k, tk) {
   const L = m[k];
   // Als Fake gewertet (Sus): zählt, als wäre nichts eingetragen
   if (L && !(L.status === 'done' && L.sus === 'fake')) return L.status === 'skip' ? 'skip' : 'done';
+  if (k >= (u.created || '2000-01-01') && pauseOn(u, k)) return 'pause';
   if (k > tk) return planFor(u, k, m) ? 'plan' : 'future';
   if (k < (u.created || '2000-01-01')) return 'pre';
   if (!planFor(u, k, m)) return 'rest';
@@ -2962,7 +3004,7 @@ function discipline(u, logs, tk) {
   let streak = 0;
   for (let i = 0; i < 70; i++) {
     const st = dayStatus(u, m, addDays(tk, -i), tk);
-    if (st === 'done') streak++; else if (st === 'rest' || st === 'open') continue; else break;
+    if (st === 'done') streak++; else if (st === 'rest' || st === 'open' || st === 'pause') continue; else break;
   }
   const rate = planned ? Math.min(1.15, done / planned) : null;
   let form = planned >= 3 ? (Math.min(rate, 1.1) - .7) * 20 : Math.min(3, done * .5);
@@ -3056,9 +3098,9 @@ function computeStats(u, logs, tk = today()) {
 }
 
 
-if (typeof module !== 'undefined') module.exports = { settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
+if (typeof module !== 'undefined') module.exports = { pauseOn, pausesOf, DAY_START_H, dayStatus, settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
 
-const APP_VERSION = '2026.11.30-1035';
+const APP_VERSION = '2026.11.30-1820';
 // ---------- NOSKIP app ----------
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3094,6 +3136,7 @@ const IC = {
   me: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   left: '<path d="M15 5l-7 7 7 7"/>',
   bell: '<path d="M6 9.5a6 6 0 0 1 12 0c0 5.5 2.5 7 2.5 7h-17S6 15 6 9.5zM10 20a2.2 2.2 0 0 0 4 0"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   share: '<path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
   qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>'
@@ -3533,7 +3576,7 @@ function shell() {
   const nav = [['feed', 'home', 'Feed'], ['squad', 'squad', 'Squad'], ['ci', '', ''], ['plan', 'plan', 'Plan'], ['profile', 'me', 'Profil']];
   const un = unreadCount(), ap0 = activePlan(u), noPlan = !ap0 || !trainDays(ap0);
   return `<header class="top"><div class="logo"><img class="logo-img" src="logo-mark.png" alt="">NOSKIP</div>
-    <div class="top-r"><button class="bell" data-act="go" data-v="notif" ${S.view === 'notif' ? 'aria-current="page"' : ''} aria-label="Mitteilungen${un ? `, ${un} neu` : ''}">${svg('bell')}${un ? `<i>${un > 9 ? '9+' : un}</i>` : ''}</button>
+    <div class="top-r">${st.streak ? `<button class="flame" data-act="info" data-v="streak" aria-label="${st.streak} Trainings in Folge">🔥<b>${st.streak}</b></button>` : ''}<button class="bell" data-act="go" data-v="notif" ${S.view === 'notif' ? 'aria-current="page"' : ''} aria-label="Mitteilungen${un ? `, ${un} neu` : ''}">${svg('bell')}${un ? `<i>${un > 9 ? '9+' : un}</i>` : ''}</button>
     <button class="back" data-act="menu-open" aria-label="Menü öffnen, Level ${st.ovr}" aria-haspopup="dialog">${ovrChip(st.ovr)}${avatar(u, 's')}</button></div></header>
     ${S.netNote ? `<p class="note">${esc(S.netNote)}</p>` : ''}
     <main id="main">${main}</main>
@@ -3546,26 +3589,50 @@ function weekLine() {
   const st = statsOf(S.uid), w = st.xp && st.xp.week; if (!w) return '';
   return `${xpBar(st, true)}<p class="mute small">Diese Woche: ${w.done} von ${w.planned} ${w.planned === 1 ? 'Training' : 'Trainings'} · ${w.xp >= 0 ? '+' : '−'}${Math.abs(w.xp)} XP</p>`;
 }
+// ---------- Pause-Modus ----------
+const PAUSE_KINDS = [['sick', '🤒', 'Krank'], ['injured', '🤕', 'Verletzt'], ['vacation', '🏖️', 'Urlaub']];
+const pauseKind = k => PAUSE_KINDS.find(x => x[0] === k) || PAUSE_KINDS[2];
+const curPause = u => pauseOn(u, today());
+const pauseTag = u => { const p = curPause(u); return p ? `${pauseKind(p.kind)[1]} ${pauseKind(p.kind)[2]} bis ${WD[wd(p.to)]} ${fmtDate(p.to)}` : ''; };
+function sheetPause() {
+  const e = S.sheet, cur = curPause(me());
+  if (cur) return `${sheetHead('Pause läuft', pauseTag(me()))}
+    <p>Solange die Pause läuft, gibt es keine Minuspunkte und deine Streak bleibt stehen. Deine Freunde sehen, dass du pausierst.</p>
+    <button class="btn pri wide" data-act="pause-end">Pause jetzt beenden</button>`;
+  const days = e.days || 3, to = addDays(today(), days - 1);
+  return `${sheetHead('Pause einlegen', 'Für Krankheit, Verletzung oder Urlaub')}
+    <div class="chips">${PAUSE_KINDS.map(([k, ic, l]) => `<button class="chip" data-act="pause-kind" data-v="${k}" aria-pressed="${e.kind === k}">${ic} ${l}</button>`).join('')}</div>
+    <div class="f"><span>Wie lange? <b id="pz-days">${days} ${days === 1 ? 'Tag' : 'Tage'}</b> <span class="hint" id="pz-to">bis ${WDL[wd(to)]}, ${fmtDate(to)}</span></span>
+      <input type="range" min="1" max="14" step="1" value="${days}" data-pause-days aria-label="Anzahl Tage"></div>
+    <p class="hint">Startet heute, höchstens 14 Tage. Keine Minuspunkte, die Streak friert ein. Du kannst die Pause jederzeit früher beenden.</p>
+    <div class="btns"><button class="btn" data-act="close">Abbrechen</button><button class="btn pri" data-act="pause-save" ${e.kind ? '' : 'disabled'}>Pause starten</button></div>`;
+}
+const streakWarn = st => st.streak >= 1 ? `<p class="streak-warn">🔥 ${st.streak === 1 ? 'Deine Streak' : `Deine ${st.streak}er-Streak`} reißt, wenn du heute nicht trainierst.</p>` : '';
 function todayCard() {
   const u = me(), tk = today(), m = logMap(S.uid), l = m[tk], p = planFor(u, tk, m);
   const date = `${WDL[wd(tk)]}, ${fmtDate(tk)}`;
   if (l && l.status === 'done') return `<section class="today done mini"><div class="mini-h"><span class="mini-ok">${svg('check')}</span><div><b>${esc(l.title || 'Training')} ist drin.</b><span>${date}${l.prs && l.prs.length ? ` · gesteigert: ${esc(l.prs.map(x => x.n).join(', '))}` : ''}</span></div></div></section>`;
   if (l && l.status === 'skip') return `<section class="today skip"><p class="mute">${date} · geskippt</p><h1>Heute geskippt: ${esc(reasonName(l.reason))}</h1><p>Deine Freunde sehen den Grund.${(() => { const ap = activePlan(u); if (!ap || !ap.flex) return ''; const nx = planFor(u, addDays(tk, 1), m); return nx ? ` Dein Plan ist flexibel: Morgen ist ${esc(nx.title || 'Training')} dran.` : ''; })()}</p><div class="btns"><button class="btn" data-act="ci-open">Doch noch trainieren</button><button class="btn" data-act="skip-undo">Skip zurücknehmen</button></div></section>`;
-  const ap = activePlan(u);
+  const ap = activePlan(u), pz = curPause(u);
+  if (pz) return `<section class="today pause"><p class="mute">${date}</p><h1>${pauseKind(pz.kind)[1]} Pause: ${pauseKind(pz.kind)[2]}</h1><p>Bis ${WDL[wd(pz.to)]}, ${fmtDate(pz.to)} Keine Minuspunkte, deine Streak bleibt.</p><div class="btns">${p ? '<button class="btn" data-act="ci-open">Trotzdem trainieren</button>' : ''}<button class="btn" data-act="pause-open">Pause beenden</button></div></section>`;
   if (!p) return `<section class="today rest"><p class="mute">${date}${ap ? ' · ' + esc(ap.name) : ''}</p><h1>Ruhetag</h1><p>${!ap || !trainDays(ap) ? 'Noch kein Trainingsplan. Leg einen an, dann geht\'s los.' : 'Heute wird nicht trainiert. Erholung gehört dazu.'}</p>${!ap || !trainDays(ap) ? '<div class="btns"><button class="btn" data-act="go" data-v="plan">Plan erstellen</button></div>' : ''}</section>`;
   return `<section class="today"><p class="mute">${date} · ${ap ? esc(ap.name) : 'steht im Plan'}</p><h1>Heute: ${esc(p.title || 'Training')}</h1>
     ${p.items && p.items.length ? `<ul>${p.items.slice(0, 6).map(i => `<li>${esc(i.n)}</li>`).join('')}</ul>` : ''}
-    <div class="btns"><button class="btn pri" data-act="ci-open">Check-in mit Foto</button><button class="btn" data-act="skip-open">Skippen</button></div></section>`;
+    ${streakWarn(statsOf(S.uid))}<div class="btns"><button class="btn pri" data-act="ci-open">Check-in mit Foto</button><button class="btn" data-act="skip-open">Skippen</button></div></section>`;
 }
 function ringStatus(id) {
   const u = S.users[id], tk = today();
   if (S.logs[id] === undefined && id !== S.uid) return ['', '…'];
   const s = dayStatus(u, logMap(id), tk, tk);
-  return { done: ['st-done', 'drin'], skip: ['st-skip', 'geskippt'], rest: ['st-rest', 'Ruhetag'], open: ['st-open', 'offen'], pre: ['st-open', 'offen'] }[s] || ['', ''];
+  return { done: ['st-done', 'drin'], skip: ['st-skip', 'geskippt'], rest: ['st-rest', 'Ruhetag'], open: ['st-open', 'offen'], pre: ['st-open', 'offen'], pause: ['st-pause', 'Pause'] }[s] || ['', ''];
 }
 function viewFeed() {
   const ids = [S.uid, ...friendsOf(S.uid)];
-  const ring = ids.map(id => { const [c, t] = ringStatus(id), u = S.users[id]; return `<button class="ring ${c}" data-act="user" data-v="${esc(id)}">${avatar(u)}<span>${id === S.uid ? 'Du' : esc(nameOf(u))}</span><em>${t}</em></button>`; }).join('');
+  const ring = ids.map(id => {
+    const [c, t] = ringStatus(id), u = S.users[id], canN = id !== S.uid && S.v5 && c === 'st-open' && isFriend(S.uid, id);
+    const nb = canN ? (nudgedToday(id) ? '<span class="ring-n done" aria-label="Heute schon angestupst">✓</span>' : `<button class="ring-n" data-act="nudge" data-v="${esc(id)}" aria-label="${esc(nameOf(u))} anstupsen">👉</button>`) : '';
+    return `<div class="ring-w"><button class="ring ${c}" data-act="user" data-v="${esc(id)}">${avatar(u)}<span>${id === S.uid ? 'Du' : esc(nameOf(u))}</span><em>${t}</em></button>${nb}</div>`;
+  }).join('');
   const items = feedItems();
   const reqs = requestsToMe().length;
   return `${todayCard()}${pushBanner()}
@@ -3610,7 +3677,7 @@ function postHTML(it) {
   const foot = `<footer class="post-f">${id === S.uid ? `<span class="hype" aria-disabled="true">🔥 ${hy.length}</span>` : `<button class="hype" data-act="hype" data-v="${esc(key)}" aria-pressed="${mine}">🔥 ${hy.length || 'Hype'}</button>`}<button class="hype" data-act="cm-open" data-v="${esc(key)}" aria-label="Kommentare">💬 ${cms.length || 'Kommentieren'}</button>${susBtn}<span>${hy.length ? esc(hy.slice(0, 3).map(x => x.uid === S.uid ? 'Du' : nameOf(x)).join(', ')) + (hy.length > 3 ? ` +${hy.length - 3}` : '') : ''}</span></footer>${cmPreview(key)}`;
   if (it.kind === 'skip') return `<article class="post skip">${head(`${fmtAgo(it.ts)} · ${esc(l.title || 'Training')}`)}<div class="post-b"><p><b>${esc(who)} ${id === S.uid ? 'hast' : 'hat'} geskippt.</b></p><p><span class="tag ${l.reason === 'lazy' ? 'red' : 'yel'}">${esc(reasonName(l.reason))}</span></p>${l.note ? `<p>„${esc(l.note)}“</p>` : ''}</div>${foot}</article>`;
   const photo = imgOk(l.photo)
-    ? `<div class="ph"><img src="${esc(l.photo)}" alt="Beweisfoto von ${esc(nameOf(u))}" loading="lazy"><div class="cap">${l.verified ? '<span class="tag">Live-Foto</span>' : '<span class="tag">Foto nicht live</span>'}</div></div>`
+    ? `<div class="ph"${id !== S.uid ? ` data-dbl="${esc(key)}"` : ''}><img src="${esc(l.photo)}" alt="Beweisfoto von ${esc(nameOf(u))}" loading="lazy"><div class="cap">${l.verified ? '<span class="tag">Live-Foto</span>' : '<span class="tag">Foto nicht live</span>'}</div></div>`
     : `<div class="ph ph-demo"><div><b>${esc(l.title || 'Training')}</b><p class="mute small">${l.demo ? 'Beispiel-Post, darum ohne Foto' : 'Kein Foto'}</p></div></div>`;
   const ex = (Array.isArray(l.items) ? l.items : []).filter(i => i && i.n).slice(0, 6);
   const ovrUp = Number(l.ovr) && Number(l.ovrBefore) && Number(l.ovr) !== Number(l.ovrBefore);
@@ -3680,6 +3747,7 @@ function sheetMenu() {
       ${it('invite-open', svg('qr'), 'Freunde einladen', 'Link und QR-Code')}
       ${it('level-open', '📈', 'Wie zählt das Level?', '', ` data-v="${esc(S.uid)}"`)}
     </div>
+    <div class="mlist">${it('pause-open', '🏖️', 'Pause', curPause(u) ? pauseTag(u) : 'Krank, verletzt, Urlaub')}</div>
     <div class="mlist">${it('menu-konto', '⚙️', 'Konto', 'E-Mail, Push, Passwort, Ausloggen')}</div>`;
 }
 function sheetPost() {
@@ -3908,6 +3976,15 @@ function notifHTML(n, fresh) {
 }
 // Update-Liste im Testphase-Kasten
 const UPDATES = [
+  'Check-in bis 5 Uhr morgens zählt noch für den Vortag',
+  'Pause-Modus 🏖️ für Krank, Verletzt oder Urlaub (bis 14 Tage, keine Minuspunkte, Streak friert ein)',
+  'Streak-Flamme 🔥 oben neben der Glocke, mit Warnung wenn deine Streak heute reißt',
+  'Anstupsen 👉 direkt in „Squad heute“',
+  'Doppeltipp aufs Foto = Hype 🔥',
+  'Feed zum Aktualisieren nach unten ziehen',
+  'Kompakter Wochenplan im Profil und kleine Design-Fixes'
+];
+const UPDATES_OLD = [
   'GUI, UI und UX Verbesserung',
   'Sus-Knopf 🤨: Freunde können ein Training anzweifeln. Ab 2 Stimmen werden die XP eingefroren, mit Nachweis-Foto kannst du dich verteidigen. Nach 48 Std. zählt es sonst als Fake.',
   'Anstupsen 👉: Freunde, die heute noch trainieren müssen, auf ihrem Profil anstupsen',
@@ -3919,9 +3996,11 @@ const UPDATES = [
   'Usernamen und Namen mit Beleidigungen sind nicht mehr erlaubt',
   'Ruhetag ist jetzt Ruhetag: kein Training eintragen',
   'Ruhetage im Kalender jetzt blau',
-  'Mitteilung, wenn Freunde trainieren oder skippen'
+  'Mitteilung, wenn Freunde trainieren oder skippen',
+  'Mitteilungen Feed hinzugefügt mit Glocken Symbol oben rechts',
+  'Auf Kommentare antworten ist nun möglich',
+  'Neues Kommentar Fenster hinzugefügt'
 ];
-const UPDATES_OLD = ['Mitteilungen Feed hinzugefügt mit Glocken Symbol oben rechts', 'Auf Kommentare antworten ist nun möglich', 'Neues Kommentar Fenster hinzugefügt'];
 function viewNotif() {
   const all = notifs(), seen = S.nOpenSeen || 0, reqs = all.filter(n => n.t === 'req'), rest = all.filter(n => n.t !== 'req');
   const day = Date.now() - 864e5, wk = Date.now() - 7 * 864e5;
@@ -3941,7 +4020,7 @@ function viewSquad() {
   let body = '';
   if (S.sq === 'rank') {
     const ids = [S.uid, ...fr].sort((a, b) => statsOf(b).ovr - statsOf(a).ovr);
-    body = `<div class="sec"><h2>Rangliste <small>nach Level</small></h2><div class="list">${ids.map((id, i) => { const s = statsOf(id), x = S.users[id]; return `<button class="row ${id === S.uid ? 'me' : ''}" data-act="user" data-v="${esc(id)}"><span class="rank">${i + 1}</span>${avatar(x, 's')}<span class="grow"><b>${id === S.uid ? 'Du' : esc(nameOf(x))}</b><span>${(() => { const ap = activePlan(x); return ap ? esc(ap.name) + ' · ' : ''; })()}${s.streak || 0} in Folge · Quote ${s.rate == null ? '–' : Math.round(Math.min(1, s.rate) * 100) + ' %'}</span></span>${ovrChip(s.ovr)}</button>`; }).join('')}</div>
+    body = `<div class="sec"><h2>Rangliste <small>nach Level</small></h2><div class="list">${ids.map((id, i) => { const s = statsOf(id), x = S.users[id]; return `<button class="row ${id === S.uid ? 'me' : ''}" data-act="user" data-v="${esc(id)}"><span class="rank">${i + 1}</span>${avatar(x, 's')}<span class="grow"><b>${id === S.uid ? 'Du' : esc(nameOf(x))}</b><span>${(() => { const ap = activePlan(x); return ap ? esc(ap.name) + ' · ' : ''; })()}${s.streak || 0} in Folge · Quote\u00a0${s.rate == null ? '–' : Math.round(Math.min(1, s.rate) * 100) + '\u00a0%'}</span></span>${ovrChip(s.ovr)}</button>`; }).join('')}</div>
       ${fr.length ? '' : '<p class="hint" style="margin-top:12px">Allein an der Spitze ist leicht. Adde Freunde, dann wird es eng.</p>'}
       ${EXPLAIN}</div>`;
   } else if (S.sq === 'friends') {
@@ -3990,7 +4069,7 @@ function heatmap(id) {
   const TT = { done: 'trainiert', skip: 'geskippt', miss: 'verpasst ohne Grund', rest: 'Ruhetag', open: 'heute, noch offen', plan: 'kommt noch', pre: 'vor dem Start', future: 'kommt noch' };
   const rows = weeks.map(w => `<span class="wk">${w === thisMon ? 'diese Woche' : 'ab ' + fmtDate(w)}</span>${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(w, i), st = dayStatus(u, m, k, tk); return `<i class="${st}${st === 'future' && k >= (u.created || k) ? ' restf' : ''} ${k === tk ? 'now' : ''}" title="${WDL[wd(k)]}, ${fmtDate(k)}: ${TT[st] || ''}">${parseD(k).getDate()}</i>`; }).join('')}`).join('');
   return `<div class="cal" role="img" aria-label="Trainingskalender"><span></span>${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="dh">${WD[d]}</span>`).join('')}${rows}</div>
-    <div class="legend"><span><i class="lg done"></i>trainiert</span><span><i class="lg skip"></i>geskippt (mit Grund)</span><span><i class="lg miss"></i>im Plan, aber nichts eingetragen</span><span><i class="lg rest"></i>Ruhetag</span><span><i class="lg open"></i>geplant, noch offen</span><span><i class="lg now"></i>heute</span></div>`;
+    <div class="legend"><span><i class="lg done"></i>trainiert</span><span><i class="lg skip"></i>geskippt (mit Grund)</span><span><i class="lg miss"></i>im Plan, aber nichts eingetragen</span><span><i class="lg pause"></i>Pause</span><span><i class="lg rest"></i>Ruhetag</span><span><i class="lg open"></i>geplant, noch offen</span><span><i class="lg now"></i>heute</span></div>`;
 }
 function trend(list, fmt, emptyText, invert) {
   const L = (list || []).filter(x => isFinite(Number(x.v)));
@@ -4006,6 +4085,14 @@ function cardHTML(u, st, cls = '') {
   const stats = [['kor', 'KÖR'], ['pro', 'PRO'], ['dis', 'DIS'], ['stk', 'STK'], ['gew', 'GEW'], ['akt', 'AKT']];
   return `<div class="fut ${tier(st.ovr)} ${cls}" role="img" aria-label="Spielerkarte ${esc(nameOf(u))}, Level ${st.ovr}"><div class="fut-head"><div><div class="fut-ovr">${st.ovr}</div><div class="fut-pos">${esc((GOALS[u.goal] || GOALS.fit).c)}</div>${svg(GOALS[u.goal] ? u.goal : 'fit', 'fut-goal')}</div><div class="fut-pic">${avatar(u)}</div></div><div class="fut-name">${esc(nameOf(u))}</div><div class="fut-stats">${stats.map(([k, l]) => `<div><b>${st[k] ?? '–'}</b>${l}</div>`).join('')}</div></div>`;
 }
+// Kompakte Wochenleiste: die nächsten 7 Tage ab heute
+function weekStrip(u, id) {
+  const m = logMap(id), tk = today();
+  return `<div class="wstrip">${[0, 1, 2, 3, 4, 5, 6].map(i => {
+    const k = addDays(tk, i), p = planFor(u, k, m), st = i === 0 ? dayStatus(u, m, k, tk) : '';
+    return `<div class="ws${p ? ' tr' : ''}${i === 0 ? ' now' : ''}${st ? ' ' + st : ''}"><b>${i === 0 ? 'Heute' : WD[wd(k)]}</b><span>${p ? esc(p.title || 'Training') : 'Ruhe'}</span></div>`;
+  }).join('')}</div>`;
+}
 function nudgeBtn(id) {
   if (!S.v5 || !isFriend(S.uid, id)) return '';
   const st = dayStatus(S.users[id], logMap(id), today(), today());
@@ -4018,7 +4105,7 @@ function viewProfile(id) {
   const fs = following(me()).includes(id), fm = following(u).includes(S.uid);
   const rel = own ? '' : isFriend(S.uid, id) ? `<button class="btn sm ghost" data-act="unfollow" data-v="${esc(id)}">Freund entfernen</button>` : fs ? `<button class="btn sm ghost" data-act="unfollow" data-v="${esc(id)}">Angefragt</button>` : `<button class="btn sm pri" data-act="follow" data-v="${esc(id)}">${fm ? 'Annehmen' : 'Adden'}</button>`;
   const head = `${own ? '' : `<div class="pad"><button class="back" data-act="back">${svg('left')}<span>Zurück</span></button></div>`}
-    <section class="phead"><div class="cardcol">${cardHTML(u, st)}${vis ? xpBar(st) : ''}</div><div class="pinfo"><h1>${esc(nameOf(u))}</h1><p class="mute">@${esc(u.username)}${u.demo ? ' · Beispiel' : ''}</p>${u.bio ? `<p>${esc(u.bio)}</p>` : ''}
+    <section class="phead"><div class="cardcol">${cardHTML(u, st)}${vis ? xpBar(st) : ''}</div><div class="pinfo"><h1>${esc(nameOf(u))}</h1><p class="mute">@${esc(u.username)}${u.demo ? ' · Beispiel' : ''}</p>${curPause(u) ? `<p><span class="tag pause">${esc(pauseTag(u))}</span></p>` : ''}${u.bio ? `<p>${esc(u.bio)}</p>` : ''}
       <div class="facts"><span class="tag">${esc(u.goal === 'other' && u.goalText ? u.goalText : (GOALS[u.goal] || GOALS.fit).n)}</span>${vis && age ? `<span class="tag">${age} J.</span>` : ''}${vis && b.h ? `<span class="tag">${esc(b.h)} cm</span>` : ''}${vis && b.w ? `<span class="tag">${fmtKg(Number(b.w))}</span>` : ''}${vis && bf ? `<span class="tag">KFA ${bf.est ? '~' : ''}${String(bf.v).replace('.', ',')} %</span>` : ''}${vis && b.dir ? `<span class="tag">Ziel: ${esc(DIRS[b.dir] || '')}</span>` : ''}<span class="tag">${tierName(st.ovr)}</span></div>
       ${own ? '' : `<div class="btns">${rel + nudgeBtn(id)}</div><div class="btns"><button class="btn sm ghost" data-act="level-open" data-v="${esc(id)}">Wie zählt das Level?</button></div>`}</div></section>`;
   if (!vis) return head + `<div class="empty" style="margin-top:16px"><h3>Nur für Freunde</h3><p class="mute">Wenn ihr euch gegenseitig addet, siehst du Plan, Gewichte, Skips und Fortschritt.</p></div>`;
@@ -4042,7 +4129,7 @@ function viewProfile(id) {
       <div><b>${st.streak || 0}</b><span>In Folge</span><small>aktuell</small></div>
       <div><b>${at ? at.skips + at.missed : '…'}</b><span>Skips</span><small>insgesamt<br>4 Wochen: ${skips28}</small></div></div>
     <div class="infoline">${info('stats')}<span>Was bedeuten die Zahlen?</span></div></div>
-    <div class="sec"><h2>Aktiver Plan ${own ? '<button class="btn sm" data-act="go" data-v="plan">Pläne</button>' : ''}</h2>${ap ? `<p style="margin:-4px 0 10px"><span class="tag yel" style="font-size:15px">${esc(ap.name)}</span> <span class="tag">${esc((GOALS[ap.kind] || GOALS.fit).n)}</span> <span class="tag">${ap.flex ? 'flexibel' : 'fest'}</span></p>${ap.flex ? (() => { const m = logMap(id); return `<div class="list">${[0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(tk, i), p = planFor(u, k, m); return `<div class="row" style="cursor:default;${i === 0 ? 'font-weight:700' : ''}"><span class="rank" style="font-size:16px;width:64px;text-align:left">${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : WD[wd(k)] + ' ' + fmtDate(k)}</span><span class="grow"><b>${p ? esc(p.title || 'Training') : '<span class="mute">Ruhetag</span>'}</b>${p && p.items && p.items.length ? `<span>${esc(p.items.map(x => x.n + (x.w ? ' ' + fmtKg(Number(x.w)) : '')).join(' · '))}</span>` : ''}</span></div>`; }).join('')}</div>`; })() : planDaysHTML(ap, false).replace('<div class="week">', '<div class="week" style="padding:0">')}` : '<p class="hint">Noch kein Plan angelegt.</p>'}</div>
+    <div class="sec"><h2>Aktiver Plan ${own ? '<button class="btn sm" data-act="go" data-v="plan">Pläne</button>' : ''}</h2>${ap ? `<p style="margin:-4px 0 10px"><span class="tag yel" style="font-size:15px">${esc(ap.name)}</span> <span class="tag">${esc((GOALS[ap.kind] || GOALS.fit).n)}</span> <span class="tag">${ap.flex ? 'flexibel' : 'fest'}</span></p>${weekStrip(u, id)}` : '<p class="hint">Noch kein Plan angelegt.</p>'}</div>
     <div class="sec"><h2>Letzte Skips</h2>${skips.length ? `<div class="list">${skips.map(l => `<div class="row" style="cursor:default"><span class="grow"><b>${WDL[wd(l.date)]}, ${fmtDate(l.date)} · ${esc(l.title || 'Training')}</b>${l.note ? `<span>„${esc(l.note)}“</span>` : ''}</span><span class="tag ${l.reason === 'lazy' ? 'red' : 'yel'}">${esc(reasonName(l.reason))}</span></div>`).join('')}</div>` : '<p class="hint">Keine Skips. Respekt.</p>'}</div>`;
   return head + tabBar + content + ``;
 }
@@ -4126,7 +4213,7 @@ function renderSheet() {
   const r = $('#sheetRoot');
   if (!S.sheet) { r.innerHTML = ''; document.body.style.overflow = ''; return; }
   const ae = document.activeElement, id = ae && r.contains(ae) && ae.id, ss = id && ae.selectionStart, se = id && ae.selectionEnd, sc = $('.sheet', r) ? $('.sheet', r).scrollTop : 0;
-  const t = S.sheet.type, body = t === 'menu' ? sheetMenu() : t === 'cm' ? sheetComments() : t === 'post' ? sheetPost() : t === 'share' ? sheetShare() : t === 'invite' ? sheetInvite() : t === 'invited' ? sheetInvited() : t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : t === 'bf' ? sheetBf() : t === 'info' ? sheetInfo() : sheetLevel();
+  const t = S.sheet.type, body = t === 'menu' ? sheetMenu() : t === 'pause' ? sheetPause() : t === 'cm' ? sheetComments() : t === 'post' ? sheetPost() : t === 'share' ? sheetShare() : t === 'invite' ? sheetInvite() : t === 'invited' ? sheetInvited() : t === 'checkin' ? sheetCheckin() : t === 'skip' ? sheetSkip() : t === 'plan' ? sheetPlan() : t === 'prof' ? sheetProf() : t === 'body' ? sheetBody() : t === 'pw' ? sheetPw() : t === 'weight' ? sheetWeight() : t === 'pname' ? sheetPname() : t === 'np' ? sheetNewPlan() : t === 'pdel' ? sheetPdel() : t === 'del' ? sheetDelete() : t === 'bf' ? sheetBf() : t === 'info' ? sheetInfo() : sheetLevel();
   r.innerHTML = `<div class="scrim${t === 'menu' ? ' right' : ''}" data-act="scrim"><div class="sheet${t === 'cm' ? ' cm-sheet' : t === 'menu' ? ' drawer' : ''}" role="dialog" aria-modal="true" aria-label="${t === 'menu' ? 'Menü' : ''}" tabindex="-1">${t === 'menu' ? '' : '<div class="grab"></div>'}${body}</div></div>`;
   document.body.style.overflow = 'hidden';
   $('.sheet', r).scrollTop = sc;
@@ -4200,6 +4287,7 @@ function sheetSkip() {
     <div class="chips">${REASONS.map(([k, l]) => `<button class="chip" data-act="skip-reason" data-v="${k}" aria-pressed="${s.reason === k}">${l}</button>`).join('')}</div>
     ${s.reason === 'lazy' ? '<p class="err">Ehrlich, aber „Keine Lust“ kostet 25 XP.</p>' : s.reason ? '<p class="hint">Skip mit Grund kostet keine XP, du bekommst nur keine fürs Training.</p>' : ''}
     ${(() => { const ap = activePlan(me()), p = planFor(me(), today(), logMap(S.uid)); return ap && ap.flex && p ? `<p class="box" style="padding:10px 12px">Dein Plan ist flexibel: ${esc(p.title || 'Das Training')} rutscht auf morgen, der Rest der Woche einen Tag nach hinten.</p>` : ap ? `<p class="hint">Dein Plan ist fest: ${esc((p && p.title) || 'Das Training')} fällt heute aus, morgen geht's normal weiter.</p>` : ''; })()}
+    <button class="linkbtn" data-act="pause-open">Länger krank oder im Urlaub? Pause einlegen</button>
     <label class="f">Kurz erklären <span class="hint">optional</span><textarea id="skip-note" maxlength="200" placeholder="z. B. Fieber seit gestern">${esc(s.note || '')}</textarea></label>
     <div class="btns"><button class="btn" data-act="close">Doch nicht</button><button class="btn pri" data-act="skip-save" ${s.reason ? '' : 'disabled'}>Skip posten</button></div>`;
 }
@@ -4271,6 +4359,7 @@ function sheetBf() {
 }
 const INFO = {
   stats: { t: 'Die Zahlen', rows: [['Trainings', 'Alle Check-ins seit dem Start.'], ['Quote', 'Gemachte von geplanten Trainings. Krank und verletzt zählen nicht mit.'], ['In Folge', 'Trainings am Stück ohne Skip. Ruhetage unterbrechen nicht.'], ['Skips', 'Skips plus Trainingstage ohne Eintrag.']] },
+  streak: { t: '🔥 Streak', rows: [['Was zählt', 'Trainings am Stück, so wie sie im Plan stehen.'], ['Ruhetage', 'Unterbrechen die Streak nicht.'], ['Pause', 'Krank, verletzt oder Urlaub über den Pause-Modus: Die Streak friert ein.'], ['Reißt', 'Bei einem Skip oder einem Plantag ohne Eintrag.']] },
   plans: { t: 'Pläne', rows: [['Aktiver Plan', 'Zählt für Check-ins, Quote und Level und ist für Freunde sichtbar.'], ['Fest', 'Trainings bleiben an ihren Wochentagen. Ein Skip fällt aus.'], ['Flexibel', 'Ein Skip schiebt den ganzen Plan einen Tag nach hinten.']] }
 };
 const info = k => `<button class="info" data-act="info" data-v="${k}" aria-label="Erklärung">i</button>`;
@@ -4305,7 +4394,19 @@ function savePlans(mut, okMsg) {
 }
 function setPath(obj, path, val) { const ks = path.split('.'); let o = obj; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = val; }
 
+// Doppeltipp aufs Foto = Hype
+let lastTap = { t: 0, k: '' };
+function hypeBurst(ph) { const r = ph.getBoundingClientRect(), f = document.createElement('span'); f.className = 'dbl'; f.textContent = '🔥'; f.setAttribute('aria-hidden', 'true'); f.style.left = `${r.left + r.width / 2}px`; f.style.top = `${r.top + r.height / 2}px`; document.body.appendChild(f); setTimeout(() => f.remove(), 900); }
 document.addEventListener('click', async ev => {
+  const ph = ev.target.closest('.ph[data-dbl]');
+  if (ph) {
+    const k = ph.dataset.dbl, now = Date.now();
+    if (lastTap.k === k && now - lastTap.t < 350) {
+      lastTap = { t: 0, k: '' }; hypeBurst(ph);
+      if (!((me() || {}).hypes || {})[k]) { try { await store.hype(k); } catch (e) { toast(errMsg(e)); refresh(); } }
+    } else lastTap = { t: now, k };
+    return;
+  }
   const a = ev.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act, v = a.dataset.v;
   if (act === 'scrim') { if (ev.target === a) closeSheet(); return; }
@@ -4447,6 +4548,16 @@ document.addEventListener('click', async ev => {
   if (act === 'cm-reply-x') { const k = a.dataset.k, d = S.cmDraft[k] || ''; S.cmReply[k] = null; S.cmDraft[k] = d.replace(/^@[a-z0-9._]+\s*/i, ''); return renderSheet(); }
   if (act === 'post-open') return openSheet('post', { key: v });
   if (act === 'menu-open') return openSheet('menu', { panel: 'main' });
+  if (act === 'pause-open') return openSheet('pause', { days: 3 });
+  if (act === 'pause-kind') { S.sheet.kind = v; return renderSheet(); }
+  if (act === 'pause-save' || act === 'pause-end') {
+    const u = clone(me()), tk = today(), h = u.hist = u.hist || {}, ps = (Array.isArray(h.pauses) ? h.pauses : []).filter(x => x && x.to >= addDays(tk, -120));
+    if (act === 'pause-save') { if (!S.sheet.kind || curPause(u)) return; ps.push({ from: tk, to: addDays(tk, (S.sheet.days || 3) - 1), kind: S.sheet.kind }); }
+    else { const c = ps.find(x => tk >= x.from && tk <= x.to); if (c) { if (c.from === tk) ps.splice(ps.indexOf(c), 1); else c.to = addDays(tk, -1); } }
+    h.pauses = ps;
+    try { await store.saveUser(u); closeSheet(); toast(act === 'pause-save' ? (ps[ps.length - 1].kind === 'vacation' ? 'Pause läuft. Schönen Urlaub! 🏖️' : 'Pause läuft. Gute Besserung!') : 'Pause beendet. Willkommen zurück 💪'); } catch (e) { toast(errMsg(e)); }
+    return;
+  }
   if (act === 'menu-konto' || act === 'menu-main') { S.sheet.panel = act === 'menu-konto' ? 'konto' : 'main'; return renderSheet(); }
   if (act === 'menu-profile') { closeSheet(); return go('profile'); }
   if (act === 'share-open') { openSheet('share'); return prepShare(); }
@@ -4535,6 +4646,10 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'sq-search') { S.search = t.value; return render(); }
   if (t.id === 'skip-note' && S.sheet) { S.sheet.note = t.value; return; }
+  if (t.dataset.pauseDays !== undefined && S.sheet && S.sheet.type === 'pause') {
+    const d = S.sheet.days = clamp(Number(t.value) || 1, 1, 14), to = addDays(today(), d - 1), a = $('#pz-days'), b = $('#pz-to');
+    if (a) a.textContent = `${d} ${d === 1 ? 'Tag' : 'Tage'}`; if (b) b.textContent = `bis ${WDL[wd(to)]}, ${fmtDate(to)}`; return;
+  }
   if (t.dataset.cmkey) { S.cmDraft[t.dataset.cmkey] = t.value; const b = t.form && t.form.querySelector('.cm-post'); if (b) b.disabled = !t.value.trim(); return; }
   if (t.dataset.p && t.dataset.b && ['ob', 'ed', 'lg'].includes(t.dataset.p) && S[t.dataset.p]) {
     const p = t.dataset.p, st = S[p]; setPath(st, t.dataset.b, t.value);
@@ -4630,6 +4745,23 @@ async function checkVersion() {
     if (j && j.v && j.v !== APP_VERSION && !$('#upd')) { const d = document.createElement('div'); d.id = 'upd'; d.className = 'upd'; d.innerHTML = '<span>Neue Version von NOSKIP verfügbar.</span><button class="btn sm pri" type="button">Jetzt aktualisieren</button>'; d.querySelector('button').onclick = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(j.v)); }; document.body.appendChild(d); }
   } catch (e) { }
 }
+// ---------- Zum Aktualisieren nach unten ziehen ----------
+(() => {
+  let y0 = null, d = 0, el = null;
+  const ind = () => { if (!el) { el = document.createElement('div'); el.className = 'ptr'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = svg('refresh'); document.body.appendChild(el); } return el; };
+  const reset = () => { const i = ind(); i.classList.remove('on', 'go', 'spin'); i.style.transform = ''; };
+  addEventListener('touchstart', e => { y0 = (window.scrollY > 0 || S.sheet || !me() || S.view === 'ob' || e.touches.length !== 1) ? null : e.touches[0].clientY; d = 0; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 == null) return; d = e.touches[0].clientY - y0;
+    if (d <= 0 || window.scrollY > 0) return reset();
+    const x = Math.min(90, d * .5), i = ind(); i.classList.add('on'); i.classList.toggle('go', x >= 60); i.style.transform = `translate(-50%, ${x}px) rotate(${x * 4}deg)`;
+  }, { passive: true });
+  addEventListener('touchend', async () => {
+    if (y0 == null) return; const go = d * .5 >= 60; y0 = null; if (!go) return reset();
+    const i = ind(); i.classList.add('spin'); i.style.transform = 'translate(-50%, 60px)';
+    try { await refresh(); } catch (e) { } reset(); toast('Aktualisiert');
+  });
+})();
 function boot() {
   readInviteHash(); render(); setTimeout(checkVersion, 2000);
   if (!window.supabase) { S.ready = true; S.fatal = 'Die App konnte nicht geladen werden. Prüf dein Internet und lade neu.'; return render(); }
