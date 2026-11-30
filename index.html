@@ -3058,7 +3058,7 @@ function computeStats(u, logs, tk = today()) {
 
 if (typeof module !== 'undefined') module.exports = { settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
 
-const APP_VERSION = '2026.11.29-2008';
+const APP_VERSION = '2026.11.30-1035';
 // ---------- NOSKIP app ----------
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3857,6 +3857,11 @@ function notifs() {
     }
   }
   for (const n of S.nudges) if (n.to_id === mid && n.from_id !== mid) out.push({ t: 'nudge', ts: Date.parse(n.created_at) || 0, who: [n.from_id] });
+  // Check-ins und Skips von Freunden
+  for (const x of Object.values(S.users)) {
+    if (x.uid === mid || !isFriend(mid, x.uid)) continue;
+    for (const l of S.logs[x.uid] || []) if (l.ts >= cut && (l.status === 'done' || l.status === 'skip')) out.push({ t: l.status === 'done' ? 'ftrain' : 'fskip', ts: l.ts, who: [x.uid], key: x.uid + '|' + l.date, l });
+  }
   for (const x of Object.values(S.users)) {
     if (x.uid === mid || !following(x).includes(mid)) continue;
     const tIn = S.fts[x.uid + '|' + mid] || 0, tOut = S.fts[mid + '|' + x.uid] || 0;
@@ -3891,11 +3896,13 @@ function notifHTML(n, fresh) {
     sus: `${nameList(n.who)} ${many ? 'finden' : 'findet'} ${post} sus 🤨${n.si && n.si.st === 'frozen' ? ' Deine XP sind eingefroren. Lade einen Nachweis hoch.' : n.si && n.si.st === 'ok' ? ` Ab ${SUS_MIN} Stimmen werden die XP eingefroren.` : ''}`,
     fake: `${post.replace(/^dein /, 'Dein ').replace(/^deinen /, 'Dein ')} wurde als Fake gewertet und zählt nicht.`,
     proof: `${nameList(n.who)} hat einen Nachweis hochgeladen. Passt es? Dann nimm dein 🤨 zurück.`,
-    nudge: `${nameList(n.who)} hat dich angestupst 👉 Heute steht Training an.`
+    nudge: `${nameList(n.who)} hat dich angestupst 👉 Heute steht Training an.`,
+    ftrain: n.l ? `${nameList(n.who)} hat trainiert: ${esc(n.l.title || 'Training')} 💪` : '',
+    fskip: n.l ? `${nameList(n.who)} hat geskippt: ${esc((REASONS.find(r => r[0] === n.l.reason) || [0, 'Sonstiges'])[1])}${n.l.reason === 'lazy' ? ' 👀' : ''}` : ''
   }[n.t];
   const av = many ? `<span class="av-stack">${avatar(S.users[n.who[1]], 's')}${avatar(S.users[n.who[0]], 's')}</span>` : avatar(S.users[n.who[0]], 's');
   const l = n.key && postOf(n.key), thumb = l && imgOk(l.photo) ? `<img class="nt-ph" src="${esc(l.photo)}" alt="" loading="lazy">` : '';
-  const open = n.key && ['sus', 'fake', 'proof'].includes(n.t) ? `data-act="post-open" data-v="${esc(n.key)}"` : n.key ? `data-act="n-open" data-v="${esc(n.key)}"${n.c ? ` data-c="${esc(n.pid || n.c.parent_id || n.c.id)}"` : ''}` : n.t === 'nudge' ? `data-act="go" data-v="feed"` : `data-act="user" data-v="${esc(n.who[0])}"`;
+  const open = n.key && ['sus', 'fake', 'proof', 'ftrain', 'fskip'].includes(n.t) ? `data-act="post-open" data-v="${esc(n.key)}"` : n.key ? `data-act="n-open" data-v="${esc(n.key)}"${n.c ? ` data-c="${esc(n.pid || n.c.parent_id || n.c.id)}"` : ''}` : n.t === 'nudge' ? `data-act="go" data-v="feed"` : `data-act="user" data-v="${esc(n.who[0])}"`;
   const side = n.t === 'req' ? `<span class="nt-btns"><button class="btn sm pri" data-act="follow" data-v="${esc(n.who[0])}">Annehmen</button><button class="btn sm ghost" data-act="ignore" data-v="${esc(n.who[0])}">Ablehnen</button></span>` : '';
   return `<div class="nt${fresh ? ' new' : ''}"><button class="nt-main" ${open}>${av}<span class="nt-t">${txt} <time>${n.ts ? fmtShort(n.ts) : ''}</time></span>${thumb}</button>${side}</div>`;
 }
@@ -3911,7 +3918,8 @@ const UPDATES = [
   'Roter Punkt am Plan-Tab, solange du noch keinen Trainingsplan hast',
   'Usernamen und Namen mit Beleidigungen sind nicht mehr erlaubt',
   'Ruhetag ist jetzt Ruhetag: kein Training eintragen',
-  'Ruhetage im Kalender jetzt blau'
+  'Ruhetage im Kalender jetzt blau',
+  'Mitteilung, wenn Freunde trainieren oder skippen'
 ];
 const UPDATES_OLD = ['Mitteilungen Feed hinzugefügt mit Glocken Symbol oben rechts', 'Auf Kommentare antworten ist nun möglich', 'Neues Kommentar Fenster hinzugefügt'];
 function viewNotif() {
