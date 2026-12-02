@@ -125,7 +125,11 @@ function planShift(u, pl, k, m) {
 function planFor(u, k, m) {
   // In einer Pause gilt nur das (optionale) Ersatztraining
   const pz = pauseOn(u, k);
-  if (pz) { const a = pz.alt; return a && Array.isArray(a.days) && a.days.includes(wd(k)) ? { type: 'train', title: a.title || 'Ersatztraining', items: Array.isArray(a.items) ? a.items : [], alt: true } : null; }
+  if (pz) {
+    const a = pz.alt; if (!a) return null;
+    if (a.pdays) { const d = a.pdays[wd(k)]; return d && d.type === 'train' ? { ...d, alt: true } : null; }
+    return Array.isArray(a.days) && a.days.includes(wd(k)) ? { type: 'train', title: a.title || 'Ersatztraining', items: Array.isArray(a.items) ? a.items : [], alt: true } : null;
+  }
   const pl = planOn(u, k); if (!pl || !pl.days) return null;
   const sh = planShift(u, pl, k, m), idx = (((wd(k) - 1 - sh) % 7) + 7) % 7 + 1;
   const d = pl.days[idx]; return d && d.type === 'train' ? d : null;

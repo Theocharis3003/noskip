@@ -515,3 +515,28 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 input[type=date]{min-height:44px}
 .ws.pz{background:color-mix(in srgb,#6b4fd8 14%,var(--bg))}
 .ws.skip{background:color-mix(in srgb,var(--red) 16%,var(--bg))}
+
+/* ---------- Pause-Kalender ---------- */
+.pz-until{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.pz-until span{font-weight:600;color:var(--mute);font-size:14px}
+.pz-until b{font:800 22px/1.1 var(--cond)}
+.pz-until em{font-style:normal;font-size:13px;font-weight:700;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,#6b4fd8 16%,transparent);color:#4a35b8}
+.pcal{border:1px solid var(--line);border-radius:16px;padding:10px;background:var(--bg)}
+.pcal-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.pcal-h b{font-size:16px}
+.pcal-h button{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:var(--sur);cursor:pointer;color:var(--ink)}
+.pcal-h button:disabled{opacity:.3;cursor:default}
+.pcal-h svg{width:20px;height:20px}
+.flipx svg{transform:scaleX(-1)}
+.pcal-w,.pcal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.pcal-w span{font-size:12px;font-weight:700;color:var(--mute);padding:4px 0}
+.pcal-g button{aspect-ratio:1;min-height:38px;border:0;border-radius:50%;background:none;font:600 15px Barlow,sans-serif;color:var(--ink);cursor:pointer}
+.pcal-g button:disabled{color:var(--mute);opacity:.35;cursor:default}
+.pcal-g button.rng{background:color-mix(in srgb,#6b4fd8 14%,transparent);border-radius:0}
+.pcal-g button.now{box-shadow:inset 0 0 0 2px var(--ink)}
+.pcal-g button.now.rng{border-radius:14px 0 0 14px}
+.pcal-g button.sel{border-radius:0 14px 14px 0}
+.pcal-g button.sel.now{border-radius:50%}
+.pcal-g button.sel{background:#6b4fd8;color:#fff;font-weight:800}
+select.sel{min-height:46px;width:100%;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--sur);font-size:16px;color:var(--ink)}
+@media (prefers-color-scheme:dark){.pz-until em{color:#cfc3ff}}

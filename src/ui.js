@@ -494,35 +494,50 @@ const PAUSE_KINDS = [['sick', '🤒', 'Krank'], ['injured', '🤕', 'Verletzt'],
 const pauseKind = k => PAUSE_KINDS.find(x => x[0] === k) || PAUSE_KINDS[2];
 const curPause = u => pauseOn(u, today());
 const pauseTag = u => { const p = curPause(u); return p ? `${pauseKind(p.kind)[1]} ${pauseKind(p.kind)[2]} bis ${WD[wd(p.to)]} ${fmtDate(p.to)}` : ''; };
-// Gemeinsames Formular: bis wann + optionales Ersatztraining
-const ALT_QUICK = ['Liegestütze 3x15', 'Kniebeugen 3x20', 'Ausfallschritte 3x12', 'Plank 3x45', 'Burpees 3x10', 'Laufen 30 Min'];
-function parseAlt(text) {
-  return String(text || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 12).map(x => {
-    const m = /^(.*?)\s+(\d{1,2})\s*[x×]\s*(\d{1,3})\s*$/i.exec(x);
-    return m ? { n: m[1].slice(0, 60), s: Number(m[2]), r: Number(m[3]) } : { n: x.slice(0, 60), s: 1, r: '' };
-  });
+// Gemeinsames Formular: Kalender "bis wann" + optionales Ersatztraining aus den eigenen Plänen
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const PZ_MAX = 120;
+const altDaysOf = a => !a ? [] : a.pdays ? [1, 2, 3, 4, 5, 6, 7].filter(d => a.pdays[d] && a.pdays[d].type === 'train') : (a.days || []);
+function pzCal(e) {
+  const tk = today(), max = addDays(tk, PZ_MAX), until = e.until || addDays(tk, 6);
+  const mk = e.calM || until.slice(0, 7), [y, mo] = mk.split('-').map(Number);
+  const first = `${mk}-01`, last = `${mk}-${String(new Date(y, mo, 0).getDate()).padStart(2, '0')}`;
+  const prev = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`, next = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
+  let cells = '', k = addDays(first, -(wd(first) - 1));
+  while (k <= last || wd(k) !== 1) {
+    if (k < first || k > last) cells += '<span></span>';
+    else {
+      const off = k < tk || k > max, cls = [k === until ? 'sel' : '', k >= tk && k < until ? 'rng' : '', k === tk ? 'now' : ''].filter(Boolean).join(' ');
+      cells += `<button type="button" class="${cls}" data-act="pz-day" data-v="${k}" ${off ? 'disabled' : ''} aria-label="bis ${WDL[wd(k)]}, ${fmtDate(k)}" aria-pressed="${k === until}">${Number(k.slice(8))}</button>`;
+    }
+    k = addDays(k, 1);
+  }
+  return `<div class="pcal" role="group" aria-label="Enddatum wählen">
+    <div class="pcal-h"><button type="button" data-act="pz-mon" data-v="${prev}" ${prev < tk.slice(0, 7) ? 'disabled' : ''} aria-label="Voriger Monat">${svg('left')}</button><b>${MONTHS[mo - 1]} ${y}</b><button type="button" data-act="pz-mon" data-v="${next}" ${next > max.slice(0, 7) ? 'disabled' : ''} aria-label="Nächster Monat" class="flipx">${svg('left')}</button></div>
+    <div class="pcal-w">${[1, 2, 3, 4, 5, 6, 7].map(d => `<span>${WD[d]}</span>`).join('')}</div>
+    <div class="pcal-g">${cells}</div></div>`;
 }
 function pauseForm(e) {
   const tk = today(), until = e.until || addDays(tk, 6), days = Math.round((parseD(until) - parseD(tk)) / 864e5) + 1;
-  return `<label class="f">Bis einschließlich <span class="hint" id="pz-len">${days} ${days === 1 ? 'Tag' : 'Tage'}</span>
-      <input type="date" id="pz-until" data-pz="until" min="${tk}" max="${addDays(tk, 120)}" value="${until}"></label>
-    <button class="toggle-row" data-act="alt-toggle" aria-pressed="${!!e.alt}"><span><b>Ersatztraining anlegen</b><span>Optional. Zum Beispiel Home-Workout im Urlaub.</span></span><i aria-hidden="true"></i></button>
-    ${e.alt ? `<div class="box alt">
-      <label class="f">Name<input id="alt-title" data-pz="altTitle" maxlength="40" placeholder="z. B. Home-Workout" value="${esc(e.altTitle || '')}"></label>
-      <div class="f"><span>An welchen Tagen?</span><div class="chips">${[1, 2, 3, 4, 5, 6, 7].map(d => `<button class="chip" data-act="alt-day" data-v="${d}" aria-pressed="${(e.altDays || []).includes(d)}">${WD[d]}</button>`).join('')}</div></div>
-      <label class="f">Übungen <span class="hint">eine pro Zeile, z. B. „Liegestütze 3x15“</span><textarea id="alt-text" data-pz="altText" rows="4" maxlength="600" placeholder="Liegestütze 3x15&#10;Kniebeugen 3x20">${esc(e.altText || '')}</textarea></label>
-      <div class="chips small">${ALT_QUICK.map(q => `<button class="chip" data-act="alt-add" data-v="${esc(q)}">+ ${esc(q.replace(/ \d.*$/, ''))}</button>`).join('')}</div>
-      <p class="hint">An diesen Tagen zählt das Ersatztraining wie ein normales Training: XP und Streak, aber auch −25, wenn nichts eingetragen wird.</p>
-    </div>` : '<p class="hint">Ohne Ersatztraining: komplette Pause, keine Minuspunkte, deine Streak friert ein.</p>'}`;
+  const P = plansOf(me()), plans = [...P.plans].sort((a, b) => (a.id === P.active) - (b.id === P.active)), sel = plans.find(x => x.id === e.altPlan);
+  return `<div class="pz-until"><span>Bis einschließlich</span><b>${WDL[wd(until)]}, ${fmtDate(until)}</b><em>${days} ${days === 1 ? 'Tag' : 'Tage'}</em></div>
+    ${pzCal(e)}
+    <button class="toggle-row" data-act="alt-toggle" aria-pressed="${!!e.alt}"><span><b>Ersatztraining</b><span>Optional. Wähl einen deiner Pläne, z. B. ein Home-Workout.</span></span><i aria-hidden="true"></i></button>
+    ${e.alt ? (plans.length ? `<div class="box alt">
+      <label class="f">Welcher Plan?<select data-pz="altPlan" class="sel"><option value="">Plan auswählen…</option>${plans.map(x => `<option value="${esc(x.id)}" ${x.id === e.altPlan ? 'selected' : ''}>${esc(x.name)}${x.id === P.active ? ' (aktiv)' : ''} · ${trainDays(x)} ${trainDays(x) === 1 ? 'Trainingstag' : 'Trainingstage'}</option>`).join('')}</select></label>
+      ${sel ? `<div class="wstrip">${[1, 2, 3, 4, 5, 6, 7].map(d => { const x = sel.days && sel.days[d], tr = x && x.type === 'train'; return `<div class="ws${tr ? ' tr' : ''}"><b>${WD[d]}</b><span>${tr ? esc(x.title || 'Training') : 'Ruhe'}</span></div>`; }).join('')}</div>` : ''}
+      <p class="hint">An den Trainingstagen des Plans zählt das Ersatztraining wie ein normales Training: XP und Streak, aber auch −25, wenn nichts eingetragen wird.</p>
+      <button class="linkbtn" data-act="go-plan-new">Neuen Plan dafür anlegen</button>
+    </div>` : `<div class="box alt"><p>Du hast noch keinen Plan, den du auswählen kannst.</p><button class="btn sm" data-act="go-plan-new">Plan anlegen</button></div>`) : '<p class="hint">Ohne Ersatztraining: komplette Pause, keine Minuspunkte, deine Streak friert ein.</p>'}`;
 }
 function pauseFromForm(kind, e) {
-  const tk = today(), to = e.until && e.until >= tk ? (e.until > addDays(tk, 120) ? addDays(tk, 120) : e.until) : addDays(tk, 6);
+  const tk = today(), max = addDays(tk, PZ_MAX), to = e.until && e.until >= tk ? (e.until > max ? max : e.until) : addDays(tk, 6);
   const p = { from: tk, to, kind };
   if (e.alt) {
-    const items = parseAlt(e.altText), days = (e.altDays || []).filter(d => d >= 1 && d <= 7);
-    if (!days.length) return { err: 'Wähl mindestens einen Tag fürs Ersatztraining.' };
-    if (!items.length) return { err: 'Trag mindestens eine Übung fürs Ersatztraining ein.' };
-    p.alt = { title: (e.altTitle || '').trim().slice(0, 40) || 'Ersatztraining', days, items };
+    const pl = plansOf(me()).plans.find(x => x.id === e.altPlan);
+    if (!pl) return { err: 'Wähl einen Plan fürs Ersatztraining aus, oder schalte es aus.' };
+    if (!trainDays(pl)) return { err: 'Der Plan hat keine Trainingstage.' };
+    p.alt = { title: pl.name, plan: pl.id, pdays: clone(pl.days) };
   }
   return { p };
 }
@@ -534,7 +549,7 @@ async function savePause(p) {
 function sheetPause() {
   const e = S.sheet, cur = curPause(me());
   if (cur) return `${sheetHead('Pause läuft', pauseTag(me()))}
-    <p>Keine Minuspunkte, deine Streak bleibt stehen. Deine Freunde sehen, dass du pausierst.${cur.alt ? ` Ersatztraining „${esc(cur.alt.title)}“ an ${cur.alt.days.map(d => WD[d]).join(', ')}.` : ''}</p>
+    <p>Keine Minuspunkte, deine Streak bleibt stehen. Deine Freunde sehen, dass du pausierst.${cur.alt ? ` Ersatztraining „${esc(cur.alt.title)}“ an ${altDaysOf(cur.alt).map(d => WD[d]).join(', ')}.` : ''}</p>
     <button class="btn pri wide" data-act="pause-end">Pause jetzt beenden</button>`;
   return `${sheetHead('Pause einlegen', 'Krank, verletzt oder Urlaub')}
     <div class="chips">${PAUSE_KINDS.map(([k, ic, l]) => `<button class="chip" data-act="pause-kind" data-v="${k}" aria-pressed="${e.kind === k}">${ic} ${l}</button>`).join('')}</div>
@@ -918,7 +933,7 @@ const UPDATES = [
   'Check-in wird zwischengespeichert: Gewichte, Notiz und Foto bleiben, auch wenn du die App zwischendurch schließt',
   'Skip-Fenster neu: Krank, Verletzt, Urlaub, Familie / Privat, Keine Lust, Sonstiges',
   'Länger krank, verletzt oder im Urlaub? Pause direkt beim Skippen einlegen, mit Kalender und ohne 14-Tage-Grenze',
-  'Optional Ersatztraining für die Pause anlegen, z. B. Home-Workout im Urlaub'
+  'Optional Ersatztraining für die Pause: einfach einen deiner Pläne auswählen'
 ];
 const UPDATES_OLD = [
   'Check-in bis 5 Uhr morgens zählt noch für den Vortag',
@@ -1511,9 +1526,10 @@ document.addEventListener('click', async ev => {
   if (act === 'menu-open') return openSheet('menu', { panel: 'main' });
   if (act === 'pause-open') return openSheet('pause', {});
   if (act === 'skip-pz') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.pz = !S.sheet.pz; S.sheet.err = ''; return renderSheet(); }
-  if (act === 'alt-toggle') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.alt = !S.sheet.alt; S.sheet.err = ''; renderSheet(); if (S.sheet.alt) { const t = $('#alt-title'); if (t) t.focus(); } return; }
-  if (act === 'alt-day') { const d = Number(v), a = S.sheet.altDays = S.sheet.altDays || []; if (a.includes(d)) a.splice(a.indexOf(d), 1); else a.push(d); a.sort(); return renderSheet(); }
-  if (act === 'alt-add') { const t = (S.sheet.altText || '').trim(); S.sheet.altText = (t ? t + '\n' : '') + v; return renderSheet(); }
+  if (act === 'alt-toggle') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.alt = !S.sheet.alt; S.sheet.err = ''; return renderSheet(); }
+  if (act === 'pz-day') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.until = v; return renderSheet(); }
+  if (act === 'pz-mon') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.calM = v; return renderSheet(); }
+  if (act === 'go-plan-new') { closeSheet(); go('plan'); S.np = { name: '', kind: 'fit', tpl: 'empty', err: '' }; return openSheet('np'); }
   if (act === 'pause-kind') { S.sheet.kind = v; return renderSheet(); }
   if (act === 'pause-save') {
     const e = S.sheet; if (!e.kind || curPause(me())) return;
@@ -1618,6 +1634,7 @@ document.addEventListener('input', ev => {
   if (t.id === 'skip-note' && S.sheet) { S.sheet.note = t.value; return; }
   if (t.dataset.pz && S.sheet) {
     S.sheet[t.dataset.pz] = t.value;
+    if (t.dataset.pz === 'altPlan') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.err = ''; return renderSheet(); }
     if (t.dataset.pz === 'until') { const d = Math.round((parseD(t.value || today()) - parseD(today())) / 864e5) + 1, l = $('#pz-len'); if (l) l.textContent = d > 0 ? `${d} ${d === 1 ? 'Tag' : 'Tage'}` : ''; }
     return;
   }
