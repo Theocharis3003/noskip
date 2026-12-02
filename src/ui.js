@@ -6,7 +6,7 @@ const SUPABASE_URL = 'https://ezlcdpbkfunphnisbqug.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_rlNE80gxCdEhyDoC1CFa6Q_6l0vSV0E';
 const VAPID_PUBLIC = 'BMZqDsPoECKpNvHms3WV2EbEMzsaQ4hfBV7kOV21FShY4YkVLBziGqebiEDvUpkR1PFw-5BMvXVunOsLgXHqCJM';
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-const S = { allLogs: {}, allLoading: {}, comments: {}, sus: {}, nudges: [], v5: true, ptab: 'over', clikes: {}, fts: {}, v4: true, cmDraft: {}, cmReply: {}, cmExp: {}, push: 'unknown', ready: false, uid: null, users: {}, logs: {}, view: 'feed', viewUser: null, sq: 'rank', search: '', sheet: null, memo: {} };
+const S = { mwOpen: {}, allLogs: {}, allLoading: {}, comments: {}, sus: {}, nudges: [], v5: true, ptab: 'over', clikes: {}, fts: {}, v4: true, cmDraft: {}, cmReply: {}, cmExp: {}, push: 'unknown', ready: false, uid: null, users: {}, logs: {}, view: 'feed', viewUser: null, sq: 'rank', search: '', sheet: null, memo: {} };
 
 const CHAL = {
   gym: ['Daumen hoch neben einer Hantel', 'Zeig 2 Finger vor einem Trainingsgerät', 'Foto von deiner schwersten Scheibe heute', 'Spiegel-Selfie mit Faust', 'Hand auf der Langhantelstange', 'Zeig 3 Finger, im Hintergrund das Gym', 'Deine Trinkflasche auf einer Hantelbank'],
@@ -600,7 +600,11 @@ function feedItems() {
     const u = S.users[id]; if (!u || S.logs[id] === undefined) continue;
     const m = logMap(id);
     for (const l of S.logs[id]) if (l.date >= addDays(tk, -13)) out.push({ kind: l.status === 'skip' ? 'skip' : 'done', id, u, l, ts: Number(l.ts) || parseD(l.date).getTime() });
-    for (let i = 1; i <= 6; i++) { const k = addDays(tk, -i); if (dayStatus(u, m, k, tk) === 'miss') out.push({ kind: 'miss', id, u, k, p: planFor(u, k, m), ts: parseD(k).getTime() + 86e6 }); }
+    // Sammelkarte: verpasste Tage ohne Eintrag pro Person und Woche zusammenfassen
+    const wk = {};
+    const w0 = addDays(monday(tk), -7);
+    for (let i = 1; i <= 13; i++) { const k = addDays(tk, -i); if (k < w0) break; if (dayStatus(u, m, k, tk) === 'miss') { const ws = monday(k); (wk[ws] = wk[ws] || []).push(k); } }
+    for (const [ws, ks] of Object.entries(wk)) out.push({ kind: 'missweek', id, u, ws, ks: ks.sort(), ts: parseD(ks[ks.length - 1]).getTime() + 86e6 });
   }
   return out.sort((a, b) => b.ts - a.ts).slice(0, 25);
 }
@@ -620,9 +624,29 @@ function setSummary(it) {
   const reps = [...new Set(sets.map(s => Number(s.r)))], mw = Math.max(...sets.map(s => Number(s.w) || 0));
   return `${reps.length === 1 ? `${sets.length}×${reps[0]}` : `${sets.length} Sätze`}${mw ? ` · ${reps.length === 1 ? '' : 'bis '}${fmtKg(mw)}` : ''}`;
 }
+// ---------- Sammelkarte: verpasste Tage einer Woche ----------
+const MW_MARK = { done: '✓', miss: '✕', skip: '–', open: '!', pause: '' };
+function missWeekHTML(it, head) {
+  const { id, u, ws, ks } = it, own = id === S.uid, m = logMap(id), tk = today(), key = `${id}|${ws}`, open = !!S.mwOpen[key], n = ks.length;
+  const thisWk = ws === monday(tk), lastWk = ws === addDays(monday(tk), -7);
+  const sub = thisWk ? 'Diese Woche' : lastWk ? 'Letzte Woche' : `Woche ab ${fmtDate(ws)}`;
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => { const k = addDays(ws, i); return { k, st: dayStatus(u, m, k, tk), p: planFor(u, k, m) }; });
+  const titles = [...new Set(ks.map(k => (planFor(u, k, m) || {}).title || 'Training'))];
+  const tOpen = thisWk ? days.find(d => d.k === tk && d.st === 'open') : null;
+  const line = `${titles.length > 1 ? titles.slice(0, -1).join(', ') + ' und ' + titles[titles.length - 1] : titles[0]} ohne Eintrag.${tOpen ? ` Heute steht noch ${(tOpen.p && tOpen.p.title) || 'Training'} an.` : ''}`;
+  const strip = `<div class="mw-strip">${days.map(d => `<div class="mw-d"><span>${WD[wd(d.k)]}</span><i class="mw-t ${d.st}${d.k === tk ? ' now' : ''}" title="${esc(fmtDate(d.k))}">${MW_MARK[d.st] || ''}</i></div>`).join('')}</div>`;
+  const list = open ? `<div class="mw-list">${days.filter(d => d.st === 'miss' || (d.k === tk && d.st === 'open')).map(d => `<div><span><b>${WD[wd(d.k)]}, ${fmtDate(d.k)}</b> · ${esc((d.p && d.p.title) || 'Training')}</span>${d.st === 'open' ? '<em class="op">heute noch offen</em>' : `<em>${m[d.k] ? 'als Fake gewertet' : 'nichts eingetragen'} · −25</em>`}</div>`).join('')}</div>` : '';
+  let act = '';
+  if (own) act = !thisWk || curPause(me()) ? '' : '<button class="btn sm mw-pz" data-act="pause-open">Länger weg? Pause</button>';
+  else if (tOpen && S.v5 && isFriend(S.uid, id)) act = nudgedToday(id) ? '<span class="btn sm ghost" aria-disabled="true">Angestupst ✓</span>' : `<button class="btn sm mw-nudge" data-act="nudge" data-v="${esc(id)}">👉 Anstupsen</button>`;
+  return `<article class="post mw${own ? ' own' : ''}">${head(sub)}<div class="mw-b">
+    <p class="mw-h">${n} ${n === 1 ? 'Training' : 'Trainings'} verpasst</p>${strip}<p class="small mute">${esc(line)}</p>${list}
+    <div class="mw-btns">${act}<button class="btn sm" data-act="mw-toggle" data-v="${esc(key)}" aria-expanded="${open}">${open ? 'Weniger' : 'Details'}</button></div></div></article>`;
+}
 function postHTML(it) {
   const { u, id } = it, st = statsOf(id), who = id === S.uid ? 'Du' : nameOf(u);
   const head = (sub) => `<header class="post-h"><button class="back" style="padding:0" data-act="user" data-v="${esc(id)}" aria-label="Profil von ${esc(nameOf(u))}">${avatar(u)}</button><div class="who"><b>${esc(who)} ${ovrChip(st.ovr)}</b><span>${sub}</span></div></header>`;
+  if (it.kind === 'missweek') return missWeekHTML(it, head);
   if (it.kind === 'miss') return `<article class="post miss">${head(`${WDL[wd(it.k)]}, ${fmtDate(it.k)}`)}<div class="post-b"><p><b>${esc(who)} ${id === S.uid ? 'hast' : 'hat'} ${esc((it.p && it.p.title) || 'das Training')} verpasst.</b></p><p><span class="tag red">Unentschuldigt</span> <span class="small mute">Kein Check-in, kein Grund.</span></p></div></article>`;
   const l = it.l, key = id + '|' + l.date, hy = hypers(key), mine = !!(me().hypes && me().hypes[key]);
   const cms = cmList(key), si = l.status === 'done' ? susInfo(key) : { st: 'ok', n: 0, who: [] }, myS = !!(S.sus[key] || {})[S.uid];
@@ -933,7 +957,8 @@ const UPDATES = [
   'Check-in wird zwischengespeichert: Gewichte, Notiz und Foto bleiben, auch wenn du die App zwischendurch schließt',
   'Skip-Fenster neu: Krank, Verletzt, Urlaub, Familie / Privat, Keine Lust, Sonstiges',
   'Länger krank, verletzt oder im Urlaub? Pause direkt beim Skippen einlegen, mit Kalender und ohne 14-Tage-Grenze',
-  'Optional Ersatztraining für die Pause: einfach einen deiner Pläne auswählen'
+  'Optional Ersatztraining für die Pause: einfach einen deiner Pläne auswählen',
+  'Sammelkarte im Feed: verpasste Tage pro Person und Woche in einer Karte statt einzeln'
 ];
 const UPDATES_OLD = [
   'Check-in bis 5 Uhr morgens zählt noch für den Vortag',
@@ -1523,6 +1548,7 @@ document.addEventListener('click', async ev => {
   }
   if (act === 'cm-reply-x') { const k = a.dataset.k, d = S.cmDraft[k] || ''; S.cmReply[k] = null; S.cmDraft[k] = d.replace(/^@[a-z0-9._]+\s*/i, ''); return renderSheet(); }
   if (act === 'post-open') return openSheet('post', { key: v });
+  if (act === 'mw-toggle') { S.mwOpen[v] = !S.mwOpen[v]; return render(); }
   if (act === 'menu-open') return openSheet('menu', { panel: 'main' });
   if (act === 'pause-open') return openSheet('pause', {});
   if (act === 'skip-pz') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.pz = !S.sheet.pz; S.sheet.err = ''; return renderSheet(); }

@@ -540,3 +540,29 @@ input[type=date]{min-height:44px}
 .pcal-g button.sel{background:#6b4fd8;color:#fff;font-weight:800}
 select.sel{min-height:46px;width:100%;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--sur);font-size:16px;color:var(--ink)}
 @media (prefers-color-scheme:dark){.pz-until em{color:#cfc3ff}}
+
+/* ---------- Sammelkarte verpasster Tage ---------- */
+.post.mw{border:1.5px solid var(--red)}
+.post.mw.own{border-style:dashed}
+.mw-b{display:grid;gap:10px;padding:0 14px 14px}
+.mw-h{font:800 24px/1.1 var(--cond);color:var(--redt)}
+.mw-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.mw-d{display:grid;justify-items:center;gap:3px}
+.mw-d span{font-size:11px;font-weight:700;color:var(--mute)}
+.mw-t{display:grid;place-items:center;width:100%;height:34px;border-radius:8px;font:800 14px/1 Barlow,sans-serif;font-style:normal;background:var(--sur2);color:var(--mute)}
+.mw-t.done{background:var(--grn);color:#fff}
+.mw-t.miss{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 28%,transparent) 0 3px,transparent 3px 7px);box-shadow:inset 0 0 0 2px var(--red);color:var(--redt)}
+.mw-t.skip{background:var(--red);color:#fff}
+.mw-t.rest{background:var(--blue)}
+.mw-t.pause{background:#6b4fd8}
+.mw-t.open{background:none;box-shadow:inset 0 0 0 2.5px var(--yel);color:var(--ink)}
+.mw-t.now{outline:2px solid var(--ink);outline-offset:1px}
+.mw-list{display:grid;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.mw-list>div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;font-size:14px}
+.mw-list>div+div{border-top:1px solid var(--line)}
+.mw-list em{font-style:normal;font-weight:700;color:var(--redt)}
+.mw-list em.op{color:light-dark(#8a6a00,#f5c400)}
+.mw-btns{display:flex;gap:8px}
+.mw-btns>*{flex:1;min-height:44px}
+.mw-nudge{background:var(--yel);border-color:var(--yel);color:#121417;font-weight:800}
+.mw-pz{background:color-mix(in srgb,#6b4fd8 12%,var(--bg));border-color:#6b4fd8;color:light-dark(#4a35b8,#cfc3ff)}
