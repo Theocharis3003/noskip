@@ -100,7 +100,7 @@ textarea{min-height:80px;resize:vertical}
 .today ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
 .today li{padding:3px 9px;border-radius:7px;background:color-mix(in srgb,currentColor 14%,transparent);font-size:14px;font-weight:600}
 /* squad ring row */
-.ring-row{display:flex;gap:14px;overflow-x:auto;padding:4px 16px 10px;scroll-snap-type:x mandatory}
+.ring-row{display:flex;gap:14px;overflow-x:auto;padding:10px 16px 10px;scroll-snap-type:x mandatory}
 .ring{flex:none;display:grid;justify-items:center;gap:4px;width:72px;border:0;background:none;padding:0;cursor:pointer;scroll-snap-align:start}
 .ring .av{width:62px;height:62px;font-size:26px;box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--rc,var(--line))}
 .ring span{font-size:13px;font-weight:600;max-width:72px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -499,3 +499,19 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .ptr.spin svg{animation:ptrspin .7s linear infinite}
 @keyframes ptrspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.dbl,.ptr.spin svg{animation:none}}
+
+/* ---------- Skip/Pause-Formular ---------- */
+.toggle-row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--sur);text-align:left;cursor:pointer;color:var(--ink)}
+.toggle-row>span{flex:1;display:grid;gap:2px}
+.toggle-row b{font-size:16px}.toggle-row span span{font-size:13px;color:var(--mute)}
+.toggle-row i{flex:none;width:46px;height:28px;border-radius:999px;background:var(--sur2);position:relative;transition:background .2s}
+.toggle-row i::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.toggle-row[aria-pressed=true]{border-color:var(--ink)}
+.toggle-row[aria-pressed=true] i{background:var(--grn)}
+.toggle-row[aria-pressed=true] i::after{transform:translateX(18px)}
+.pz-box{display:grid;gap:12px}
+.box.alt{display:grid;gap:12px}
+.chips.small .chip{font-size:13px;min-height:34px;padding:0 10px}
+input[type=date]{min-height:44px}
+.ws.pz{background:color-mix(in srgb,#6b4fd8 14%,var(--bg))}
+.ws.skip{background:color-mix(in srgb,var(--red) 16%,var(--bg))}

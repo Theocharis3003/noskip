@@ -15,7 +15,10 @@ const CHAL = {
   cali: ['Hand an der Klimmzugstange', 'Foto vom Barren oder den Ringen', 'Zeig 3 Finger vor der Stange']
 };
 CHAL.fit = CHAL.gym; CHAL.other = CHAL.gym;
-const REASONS = [['sick', 'Krank'], ['injured', 'Verletzt'], ['work', 'Arbeit / Schule'], ['family', 'Familie / Privat'], ['travel', 'Unterwegs'], ['lazy', 'Keine Lust'], ['other', 'Sonstiges']];
+const REASONS = [['sick', 'Krank'], ['injured', 'Verletzt'], ['travel', 'Urlaub'], ['family', 'Familie / Privat'], ['lazy', 'Keine Lust'], ['other', 'Sonstiges'], ['work', 'Arbeit / Schule']];
+// Auswahl im Skip-Fenster ("Arbeit / Schule" nur noch für alte Einträge)
+const REASONS_PICK = REASONS.filter(r => r[0] !== 'work');
+const PAUSE_FROM_REASON = { sick: 'sick', injured: 'injured', travel: 'vacation' };
 const reasonName = k => (REASONS.find(r => r[0] === k) || [0, 'Sonstiges'])[1];
 const HUES = ['#e0301e', '#1d5fd1', '#c99a00', '#1f9d55', '#7a3fd1', '#d1477a'];
 
@@ -491,17 +494,52 @@ const PAUSE_KINDS = [['sick', '🤒', 'Krank'], ['injured', '🤕', 'Verletzt'],
 const pauseKind = k => PAUSE_KINDS.find(x => x[0] === k) || PAUSE_KINDS[2];
 const curPause = u => pauseOn(u, today());
 const pauseTag = u => { const p = curPause(u); return p ? `${pauseKind(p.kind)[1]} ${pauseKind(p.kind)[2]} bis ${WD[wd(p.to)]} ${fmtDate(p.to)}` : ''; };
+// Gemeinsames Formular: bis wann + optionales Ersatztraining
+const ALT_QUICK = ['Liegestütze 3x15', 'Kniebeugen 3x20', 'Ausfallschritte 3x12', 'Plank 3x45', 'Burpees 3x10', 'Laufen 30 Min'];
+function parseAlt(text) {
+  return String(text || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 12).map(x => {
+    const m = /^(.*?)\s+(\d{1,2})\s*[x×]\s*(\d{1,3})\s*$/i.exec(x);
+    return m ? { n: m[1].slice(0, 60), s: Number(m[2]), r: Number(m[3]) } : { n: x.slice(0, 60), s: 1, r: '' };
+  });
+}
+function pauseForm(e) {
+  const tk = today(), until = e.until || addDays(tk, 6), days = Math.round((parseD(until) - parseD(tk)) / 864e5) + 1;
+  return `<label class="f">Bis einschließlich <span class="hint" id="pz-len">${days} ${days === 1 ? 'Tag' : 'Tage'}</span>
+      <input type="date" id="pz-until" data-pz="until" min="${tk}" max="${addDays(tk, 120)}" value="${until}"></label>
+    <button class="toggle-row" data-act="alt-toggle" aria-pressed="${!!e.alt}"><span><b>Ersatztraining anlegen</b><span>Optional. Zum Beispiel Home-Workout im Urlaub.</span></span><i aria-hidden="true"></i></button>
+    ${e.alt ? `<div class="box alt">
+      <label class="f">Name<input id="alt-title" data-pz="altTitle" maxlength="40" placeholder="z. B. Home-Workout" value="${esc(e.altTitle || '')}"></label>
+      <div class="f"><span>An welchen Tagen?</span><div class="chips">${[1, 2, 3, 4, 5, 6, 7].map(d => `<button class="chip" data-act="alt-day" data-v="${d}" aria-pressed="${(e.altDays || []).includes(d)}">${WD[d]}</button>`).join('')}</div></div>
+      <label class="f">Übungen <span class="hint">eine pro Zeile, z. B. „Liegestütze 3x15“</span><textarea id="alt-text" data-pz="altText" rows="4" maxlength="600" placeholder="Liegestütze 3x15&#10;Kniebeugen 3x20">${esc(e.altText || '')}</textarea></label>
+      <div class="chips small">${ALT_QUICK.map(q => `<button class="chip" data-act="alt-add" data-v="${esc(q)}">+ ${esc(q.replace(/ \d.*$/, ''))}</button>`).join('')}</div>
+      <p class="hint">An diesen Tagen zählt das Ersatztraining wie ein normales Training: XP und Streak, aber auch −25, wenn nichts eingetragen wird.</p>
+    </div>` : '<p class="hint">Ohne Ersatztraining: komplette Pause, keine Minuspunkte, deine Streak friert ein.</p>'}`;
+}
+function pauseFromForm(kind, e) {
+  const tk = today(), to = e.until && e.until >= tk ? (e.until > addDays(tk, 120) ? addDays(tk, 120) : e.until) : addDays(tk, 6);
+  const p = { from: tk, to, kind };
+  if (e.alt) {
+    const items = parseAlt(e.altText), days = (e.altDays || []).filter(d => d >= 1 && d <= 7);
+    if (!days.length) return { err: 'Wähl mindestens einen Tag fürs Ersatztraining.' };
+    if (!items.length) return { err: 'Trag mindestens eine Übung fürs Ersatztraining ein.' };
+    p.alt = { title: (e.altTitle || '').trim().slice(0, 40) || 'Ersatztraining', days, items };
+  }
+  return { p };
+}
+async function savePause(p) {
+  const u = clone(me()), tk = today(), h = u.hist = u.hist || {};
+  const ps = (Array.isArray(h.pauses) ? h.pauses : []).filter(x => x && x.to >= addDays(tk, -120) && !(tk >= x.from && tk <= x.to));
+  ps.push(p); h.pauses = ps; await store.saveUser(u);
+}
 function sheetPause() {
   const e = S.sheet, cur = curPause(me());
   if (cur) return `${sheetHead('Pause läuft', pauseTag(me()))}
-    <p>Solange die Pause läuft, gibt es keine Minuspunkte und deine Streak bleibt stehen. Deine Freunde sehen, dass du pausierst.</p>
+    <p>Keine Minuspunkte, deine Streak bleibt stehen. Deine Freunde sehen, dass du pausierst.${cur.alt ? ` Ersatztraining „${esc(cur.alt.title)}“ an ${cur.alt.days.map(d => WD[d]).join(', ')}.` : ''}</p>
     <button class="btn pri wide" data-act="pause-end">Pause jetzt beenden</button>`;
-  const days = e.days || 3, to = addDays(today(), days - 1);
-  return `${sheetHead('Pause einlegen', 'Für Krankheit, Verletzung oder Urlaub')}
+  return `${sheetHead('Pause einlegen', 'Krank, verletzt oder Urlaub')}
     <div class="chips">${PAUSE_KINDS.map(([k, ic, l]) => `<button class="chip" data-act="pause-kind" data-v="${k}" aria-pressed="${e.kind === k}">${ic} ${l}</button>`).join('')}</div>
-    <div class="f"><span>Wie lange? <b id="pz-days">${days} ${days === 1 ? 'Tag' : 'Tage'}</b> <span class="hint" id="pz-to">bis ${WDL[wd(to)]}, ${fmtDate(to)}</span></span>
-      <input type="range" min="1" max="14" step="1" value="${days}" data-pause-days aria-label="Anzahl Tage"></div>
-    <p class="hint">Startet heute, höchstens 14 Tage. Keine Minuspunkte, die Streak friert ein. Du kannst die Pause jederzeit früher beenden.</p>
+    ${pauseForm(e)}
+    ${e.err ? `<p class="err">${esc(e.err)}</p>` : ''}
     <div class="btns"><button class="btn" data-act="close">Abbrechen</button><button class="btn pri" data-act="pause-save" ${e.kind ? '' : 'disabled'}>Pause starten</button></div>`;
 }
 const streakWarn = st => st.streak >= 1 ? `<p class="streak-warn">🔥 ${st.streak === 1 ? 'Deine Streak' : `Deine ${st.streak}er-Streak`} reißt, wenn du heute nicht trainierst.</p>` : '';
@@ -511,7 +549,10 @@ function todayCard() {
   if (l && l.status === 'done') return `<section class="today done mini"><div class="mini-h"><span class="mini-ok">${svg('check')}</span><div><b>${esc(l.title || 'Training')} ist drin.</b><span>${date}${l.prs && l.prs.length ? ` · gesteigert: ${esc(l.prs.map(x => x.n).join(', '))}` : ''}</span></div></div></section>`;
   if (l && l.status === 'skip') return `<section class="today skip"><p class="mute">${date} · geskippt</p><h1>Heute geskippt: ${esc(reasonName(l.reason))}</h1><p>Deine Freunde sehen den Grund.${(() => { const ap = activePlan(u); if (!ap || !ap.flex) return ''; const nx = planFor(u, addDays(tk, 1), m); return nx ? ` Dein Plan ist flexibel: Morgen ist ${esc(nx.title || 'Training')} dran.` : ''; })()}</p><div class="btns"><button class="btn" data-act="ci-open">Doch noch trainieren</button><button class="btn" data-act="skip-undo">Skip zurücknehmen</button></div></section>`;
   const ap = activePlan(u), pz = curPause(u);
-  if (pz) return `<section class="today pause"><p class="mute">${date}</p><h1>${pauseKind(pz.kind)[1]} Pause: ${pauseKind(pz.kind)[2]}</h1><p>Bis ${WDL[wd(pz.to)]}, ${fmtDate(pz.to)} Keine Minuspunkte, deine Streak bleibt.</p><div class="btns">${p ? '<button class="btn" data-act="ci-open">Trotzdem trainieren</button>' : ''}<button class="btn" data-act="pause-open">Pause beenden</button></div></section>`;
+  if (pz && p && !l) return `<section class="today"><p class="mute">${date} · ${pauseKind(pz.kind)[1]} Pause bis ${fmtDate(pz.to)}</p><h1>Heute: ${esc(p.title || 'Ersatztraining')}</h1>
+    ${p.items && p.items.length ? `<ul>${p.items.slice(0, 6).map(i => `<li>${esc(i.n)}${i.r ? ` ${i.s}×${i.r}` : ''}</li>`).join('')}</ul>` : ''}
+    ${streakWarn(statsOf(S.uid))}<div class="btns"><button class="btn pri" data-act="ci-open">Check-in mit Foto</button><button class="btn" data-act="skip-open">Skippen</button></div></section>`;
+  if (pz && !l) return `<section class="today pause"><p class="mute">${date}</p><h1>${pauseKind(pz.kind)[1]} Pause: ${pauseKind(pz.kind)[2]}</h1><p>Bis ${WDL[wd(pz.to)]}, ${fmtDate(pz.to)} Keine Minuspunkte, deine Streak bleibt.</p><div class="btns">${p ? '<button class="btn" data-act="ci-open">Trotzdem trainieren</button>' : ''}<button class="btn" data-act="pause-open">Pause beenden</button></div></section>`;
   if (!p) return `<section class="today rest"><p class="mute">${date}${ap ? ' · ' + esc(ap.name) : ''}</p><h1>Ruhetag</h1><p>${!ap || !trainDays(ap) ? 'Noch kein Trainingsplan. Leg einen an, dann geht\'s los.' : 'Heute wird nicht trainiert. Erholung gehört dazu.'}</p>${!ap || !trainDays(ap) ? '<div class="btns"><button class="btn" data-act="go" data-v="plan">Plan erstellen</button></div>' : ''}</section>`;
   return `<section class="today"><p class="mute">${date} · ${ap ? esc(ap.name) : 'steht im Plan'}</p><h1>Heute: ${esc(p.title || 'Training')}</h1>
     ${p.items && p.items.length ? `<ul>${p.items.slice(0, 6).map(i => `<li>${esc(i.n)}</li>`).join('')}</ul>` : ''}
@@ -873,15 +914,20 @@ function notifHTML(n, fresh) {
 }
 // Update-Liste im Testphase-Kasten
 const UPDATES = [
+  'Kreise bei „Squad heute“ werden oben nicht mehr abgeschnitten',
+  'Check-in wird zwischengespeichert: Gewichte, Notiz und Foto bleiben, auch wenn du die App zwischendurch schließt',
+  'Skip-Fenster neu: Krank, Verletzt, Urlaub, Familie / Privat, Keine Lust, Sonstiges',
+  'Länger krank, verletzt oder im Urlaub? Pause direkt beim Skippen einlegen, mit Kalender und ohne 14-Tage-Grenze',
+  'Optional Ersatztraining für die Pause anlegen, z. B. Home-Workout im Urlaub'
+];
+const UPDATES_OLD = [
   'Check-in bis 5 Uhr morgens zählt noch für den Vortag',
   'Pause-Modus 🏖️ für Krank, Verletzt oder Urlaub (bis 14 Tage, keine Minuspunkte, Streak friert ein)',
   'Streak-Flamme 🔥 oben neben der Glocke, mit Warnung wenn deine Streak heute reißt',
   'Anstupsen 👉 direkt in „Squad heute“',
   'Doppeltipp aufs Foto = Hype 🔥',
   'Feed zum Aktualisieren nach unten ziehen',
-  'Kompakter Wochenplan im Profil und kleine Design-Fixes'
-];
-const UPDATES_OLD = [
+  'Kompakter Wochenplan im Profil und kleine Design-Fixes',
   'GUI, UI und UX Verbesserung',
   'Sus-Knopf 🤨: Freunde können ein Training anzweifeln. Ab 2 Stimmen werden die XP eingefroren, mit Nachweis-Foto kannst du dich verteidigen. Nach 48 Std. zählt es sonst als Fake.',
   'Anstupsen 👉: Freunde, die heute noch trainieren müssen, auf ihrem Profil anstupsen',
@@ -987,7 +1033,7 @@ function weekStrip(u, id) {
   const m = logMap(id), tk = today();
   return `<div class="wstrip">${[0, 1, 2, 3, 4, 5, 6].map(i => {
     const k = addDays(tk, i), p = planFor(u, k, m), st = i === 0 ? dayStatus(u, m, k, tk) : '';
-    return `<div class="ws${p ? ' tr' : ''}${i === 0 ? ' now' : ''}${st ? ' ' + st : ''}"><b>${i === 0 ? 'Heute' : WD[wd(k)]}</b><span>${p ? esc(p.title || 'Training') : 'Ruhe'}</span></div>`;
+    return `<div class="ws${p ? ' tr' : ''}${!p && pauseOn(u, k) ? ' pz' : ''}${i === 0 ? ' now' : ''}${st ? ' ' + st : ''}"><b>${i === 0 ? 'Heute' : WD[wd(k)]}</b><span>${st === 'skip' ? 'Skip' : p ? esc(p.title || 'Training') : pauseOn(u, k) ? 'Pause' : 'Ruhe'}</span></div>`;
   }).join('')}</div>`;
 }
 function nudgeBtn(id) {
@@ -1123,6 +1169,16 @@ function lastSets() {
   for (const l of S.logs[S.uid] || []) if (l.status === 'done') for (const it of l.items || []) { const k = String(it.n).toLowerCase().trim(); if (!out[k] && it.sets && it.sets.length) out[k] = it.sets; }
   return out;
 }
+// ---------- Check-in zwischenspeichern ----------
+const ciKey = () => `noskip-ci-${S.uid}`;
+let ciTimer = null;
+function ciSave(now) {
+  clearTimeout(ciTimer);
+  const run = () => { const c = S.ci; if (!c || !S.uid) return; try { localStorage.setItem(ciKey(), JSON.stringify({ d: today(), title: c.title, items: c.items, km: c.km, min: c.min, note: c.note, photo: c.photo, verified: c.verified, chal: c.chal, at: Date.now() })); } catch (e) { try { localStorage.setItem(ciKey(), JSON.stringify({ d: today(), title: c.title, items: c.items, km: c.km, min: c.min, note: c.note, chal: c.chal, at: Date.now() })); } catch (e2) { } } };
+  if (now) run(); else ciTimer = setTimeout(run, 300);
+}
+function ciLoad() { try { const d = JSON.parse(localStorage.getItem(ciKey()) || 'null'); return d && d.d === today() ? d : null; } catch (e) { return null; } }
+function ciClear() { clearTimeout(ciTimer); try { localStorage.removeItem(ciKey()); } catch (e) { } }
 function startCheckin() {
   const u = me(), tk = today(), m = logMap(S.uid);
   if (m[tk] && m[tk].status === 'done') return toast('Heute schon eingecheckt. Morgen wieder.');
@@ -1130,7 +1186,10 @@ function startCheckin() {
   const items = (p.items || []).map(it => { const ls = last[String(it.n).toLowerCase().trim()]; return { n: it.n, last: ls ? setSummary({ sets: ls }) : '', sets: Array.from({ length: clamp(Number(it.s) || 3, 1, 10) }, (_, i) => ({ w: String((ls && ls[i] ? ls[i].w : it.w) || ''), r: String(num(ls && ls[i] ? ls[i].r : it.r) || '') })) }; });
   if (!items.length) items.push({ n: '', sets: [{ w: '', r: '' }] });
   S.ci = { title: p.title || 'Training', items, km: '', min: '', note: '', photo: null, blob: null, verified: false, busy: false, chal: challengeFor(u, tk) };
+  const dr = ciLoad();
+  if (dr) { Object.assign(S.ci, { title: dr.title || S.ci.title, items: Array.isArray(dr.items) && dr.items.length ? dr.items : S.ci.items, km: dr.km || '', min: dr.min || '', note: dr.note || '', photo: dr.photo || null, verified: !!dr.verified, chal: dr.chal || S.ci.chal }); }
   openSheet('checkin');
+  if (dr) toast('Dein Check-in von vorhin ist wieder da.');
 }
 function sheetCheckin() {
   const c = S.ci, cardioFirst = ['run', 'box'].includes(me().goal);
@@ -1154,6 +1213,7 @@ async function saveCheckin() {
   c.busy = true; renderSheet();
   try {
     const u = clone(me()), tk = today(), prs = [];
+    if (!c.blob && c.photo) c.blob = await (await fetch(c.photo)).blob();
     const photoPath = await uploadImg('proofs', c.blob);
     const items = c.items.filter(it => it.n.trim()).map(it => ({ n: it.n.trim().slice(0, 60), sets: it.sets.map(s => ({ w: Math.max(0, num(s.w) || 0), r: Math.max(0, Math.round(num(s.r) || 0)) })).filter(s => s.r > 0).slice(0, 12) })).slice(0, 15);
     u.hist = u.hist || {}; u.hist.ex = u.hist.ex || {};
@@ -1173,20 +1233,22 @@ async function saveCheckin() {
     const st = computeStats(u, [log, ...(S.logs[S.uid] || []).filter(l => l.date !== tk)]);
     log.ovr = st.ovr; log.ovrBefore = before;
     u.stats = pickStats(st); u.ovrHist = pushH(u.ovrHist, tk, st.ovr, 60);
-    await store.saveLog(log); await store.saveUser(u); notify('log', tk);
+    await store.saveLog(log); await store.saveUser(u); notify('log', tk); ciClear();
     closeSheet(); S.view = 'feed'; render(); window.scrollTo(0, 0);
     xpToast(beforeSt, computeStats(u, [log, ...(S.logs[S.uid] || []).filter(l => l.date !== tk)]), prs.length ? `Drin! ${prs.length === 1 ? prs[0].n + ' gesteigert.' : prs.length + ' Übungen gesteigert.'}` : 'Drin!');
   } catch (e) { c.busy = false; renderSheet(); toast(errMsg(e)); }
 }
 function sheetSkip() {
-  const s = S.sheet;
+  const s = S.sheet, pk = PAUSE_FROM_REASON[s.reason];
   return `${sheetHead('Heute skippen?', 'Deine Freunde sehen, dass du skippst und warum.')}
-    <div class="chips">${REASONS.map(([k, l]) => `<button class="chip" data-act="skip-reason" data-v="${k}" aria-pressed="${s.reason === k}">${l}</button>`).join('')}</div>
+    <div class="chips">${REASONS_PICK.map(([k, l]) => `<button class="chip" data-act="skip-reason" data-v="${k}" aria-pressed="${s.reason === k}">${l}</button>`).join('')}</div>
     ${s.reason === 'lazy' ? '<p class="err">Ehrlich, aber „Keine Lust“ kostet 25 XP.</p>' : s.reason ? '<p class="hint">Skip mit Grund kostet keine XP, du bekommst nur keine fürs Training.</p>' : ''}
     ${(() => { const ap = activePlan(me()), p = planFor(me(), today(), logMap(S.uid)); return ap && ap.flex && p ? `<p class="box" style="padding:10px 12px">Dein Plan ist flexibel: ${esc(p.title || 'Das Training')} rutscht auf morgen, der Rest der Woche einen Tag nach hinten.</p>` : ap ? `<p class="hint">Dein Plan ist fest: ${esc((p && p.title) || 'Das Training')} fällt heute aus, morgen geht's normal weiter.</p>` : ''; })()}
-    <button class="linkbtn" data-act="pause-open">Länger krank oder im Urlaub? Pause einlegen</button>
     <label class="f">Kurz erklären <span class="hint">optional</span><textarea id="skip-note" maxlength="200" placeholder="z. B. Fieber seit gestern">${esc(s.note || '')}</textarea></label>
-    <div class="btns"><button class="btn" data-act="close">Doch nicht</button><button class="btn pri" data-act="skip-save" ${s.reason ? '' : 'disabled'}>Skip posten</button></div>`;
+    ${pk ? `<div class="pz-box"><button class="toggle-row" data-act="skip-pz" aria-pressed="${!!s.pz}"><span><b>${s.reason === 'travel' ? 'Länger im Urlaub?' : s.reason === 'injured' ? 'Länger verletzt?' : 'Länger krank?'}</b><span>Pause einlegen, dann gibt es bis dahin keine Minuspunkte.</span></span><i aria-hidden="true"></i></button>
+      ${s.pz ? pauseForm(s) : ''}</div>` : ''}
+    ${s.err ? `<p class="err">${esc(s.err)}</p>` : ''}
+    <div class="btns"><button class="btn" data-act="close">Doch nicht</button><button class="btn pri" data-act="skip-save" ${s.reason ? '' : 'disabled'}>${pk && s.pz ? 'Skip + Pause posten' : 'Skip posten'}</button></div>`;
 }
 function sheetPlan() {
   const e = S.pe;
@@ -1341,22 +1403,24 @@ document.addEventListener('click', async ev => {
   if (act === 'ci-open') {
     if (!me()) return;
     const u = me(), m = logMap(S.uid), tk = today(), ap = activePlan(u);
-    if (!(m[tk] && m[tk].status === 'done') && !planFor(u, tk, m)) return toast(!ap || !trainDays(ap) ? 'Erstell zuerst einen Trainingsplan.' : 'Heute ist Ruhetag. Erhol dich, morgen geht\'s weiter.');
+    if (!(m[tk] && m[tk].status === 'done') && !planFor(u, tk, m)) return toast(curPause(u) ? 'Du bist gerade in Pause. Erhol dich!' : !ap || !trainDays(ap) ? 'Erstell zuerst einen Trainingsplan.' : 'Heute ist Ruhetag. Erhol dich, morgen geht\'s weiter.');
     return startCheckin();
   }
-  if (act === 'ci-addex') { S.ci.items.push({ n: '', sets: [{ w: '', r: '' }] }); renderSheet(); const el = $(`#ci-n-${S.ci.items.length - 1}`); if (el) el.focus(); return; }
-  if (act === 'ci-delex') { S.ci.items.splice(+a.dataset.i, 1); return renderSheet(); }
-  if (act === 'ci-addset') { const it = S.ci.items[+a.dataset.i], l = it.sets[it.sets.length - 1] || { w: '', r: '' }; it.sets.push({ ...l }); return renderSheet(); }
-  if (act === 'ci-delset') { const it = S.ci.items[+a.dataset.i]; it.sets.splice(+a.dataset.j, 1); return renderSheet(); }
+  if (act === 'ci-addex') { S.ci.items.push({ n: '', sets: [{ w: '', r: '' }] }); ciSave(true); renderSheet(); const el = $(`#ci-n-${S.ci.items.length - 1}`); if (el) el.focus(); return; }
+  if (act === 'ci-delex') { S.ci.items.splice(+a.dataset.i, 1); ciSave(true); return renderSheet(); }
+  if (act === 'ci-addset') { const it = S.ci.items[+a.dataset.i], l = it.sets[it.sets.length - 1] || { w: '', r: '' }; it.sets.push({ ...l }); ciSave(true); return renderSheet(); }
+  if (act === 'ci-delset') { const it = S.ci.items[+a.dataset.i]; it.sets.splice(+a.dataset.j, 1); ciSave(true); return renderSheet(); }
   if (act === 'ci-save') return saveCheckin();
   // skip
   if (act === 'skip-open') return openSheet('skip', { reason: '', note: '' });
   if (act === 'skip-reason') { S.sheet.reason = v; S.sheet.note = ($('#skip-note') || {}).value || ''; return renderSheet(); }
   if (act === 'skip-save') {
-    const tk = today(), p = planFor(me(), tk, logMap(S.uid)), s = S.sheet;
+    const tk = today(), p = planFor(me(), tk, logMap(S.uid)), s = S.sheet, pk = PAUSE_FROM_REASON[s.reason];
+    let pause = null;
+    if (pk && s.pz) { s.note = (($('#skip-note') || {}).value || ''); const r = pauseFromForm(pk, s); if (r.err) { s.err = r.err; return renderSheet(); } pause = r.p; }
     const log = { date: tk, status: 'skip', title: (p && p.title) || 'Training', reason: s.reason, note: (($('#skip-note') || {}).value || '').trim().slice(0, 200), ts: Date.now() };
     const b0 = computeStats(me(), S.logs[S.uid] || []);
-    try { await store.saveLog(log); notify('log', tk); closeSheet(); xpToast(b0, computeStats(me(), S.logs[S.uid] || []), 'Skip gepostet.'); } catch (e) { toast(errMsg(e)); }
+    try { await store.saveLog(log); notify('log', tk); if (pause) await savePause(pause); closeSheet(); xpToast(b0, computeStats(me(), S.logs[S.uid] || []), pause ? `Skip gepostet. Pause bis ${fmtDate(pause.to)}.` : 'Skip gepostet.'); } catch (e) { toast(errMsg(e)); }
     return;
   }
   if (act === 'skip-undo') { try { await store.delLog(today()); toast('Skip zurückgenommen.'); } catch (e) { toast(errMsg(e)); } return; }
@@ -1445,14 +1509,23 @@ document.addEventListener('click', async ev => {
   if (act === 'cm-reply-x') { const k = a.dataset.k, d = S.cmDraft[k] || ''; S.cmReply[k] = null; S.cmDraft[k] = d.replace(/^@[a-z0-9._]+\s*/i, ''); return renderSheet(); }
   if (act === 'post-open') return openSheet('post', { key: v });
   if (act === 'menu-open') return openSheet('menu', { panel: 'main' });
-  if (act === 'pause-open') return openSheet('pause', { days: 3 });
+  if (act === 'pause-open') return openSheet('pause', {});
+  if (act === 'skip-pz') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.pz = !S.sheet.pz; S.sheet.err = ''; return renderSheet(); }
+  if (act === 'alt-toggle') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.alt = !S.sheet.alt; S.sheet.err = ''; renderSheet(); if (S.sheet.alt) { const t = $('#alt-title'); if (t) t.focus(); } return; }
+  if (act === 'alt-day') { const d = Number(v), a = S.sheet.altDays = S.sheet.altDays || []; if (a.includes(d)) a.splice(a.indexOf(d), 1); else a.push(d); a.sort(); return renderSheet(); }
+  if (act === 'alt-add') { const t = (S.sheet.altText || '').trim(); S.sheet.altText = (t ? t + '\n' : '') + v; return renderSheet(); }
   if (act === 'pause-kind') { S.sheet.kind = v; return renderSheet(); }
-  if (act === 'pause-save' || act === 'pause-end') {
-    const u = clone(me()), tk = today(), h = u.hist = u.hist || {}, ps = (Array.isArray(h.pauses) ? h.pauses : []).filter(x => x && x.to >= addDays(tk, -120));
-    if (act === 'pause-save') { if (!S.sheet.kind || curPause(u)) return; ps.push({ from: tk, to: addDays(tk, (S.sheet.days || 3) - 1), kind: S.sheet.kind }); }
-    else { const c = ps.find(x => tk >= x.from && tk <= x.to); if (c) { if (c.from === tk) ps.splice(ps.indexOf(c), 1); else c.to = addDays(tk, -1); } }
+  if (act === 'pause-save') {
+    const e = S.sheet; if (!e.kind || curPause(me())) return;
+    const r = pauseFromForm(e.kind, e); if (r.err) { e.err = r.err; return renderSheet(); }
+    try { await savePause(r.p); closeSheet(); toast(e.kind === 'vacation' ? 'Pause läuft. Schönen Urlaub! 🏖️' : 'Pause läuft. Gute Besserung!'); } catch (er) { toast(errMsg(er)); }
+    return;
+  }
+  if (act === 'pause-end') {
+    const u = clone(me()), tk = today(), h = u.hist = u.hist || {}, ps = Array.isArray(h.pauses) ? h.pauses : [];
+    const c = ps.find(x => tk >= x.from && tk <= x.to); if (c) { if (c.from === tk) ps.splice(ps.indexOf(c), 1); else c.to = addDays(tk, -1); }
     h.pauses = ps;
-    try { await store.saveUser(u); closeSheet(); toast(act === 'pause-save' ? (ps[ps.length - 1].kind === 'vacation' ? 'Pause läuft. Schönen Urlaub! 🏖️' : 'Pause läuft. Gute Besserung!') : 'Pause beendet. Willkommen zurück 💪'); } catch (e) { toast(errMsg(e)); }
+    try { await store.saveUser(u); closeSheet(); toast('Pause beendet. Willkommen zurück 💪'); } catch (e) { toast(errMsg(e)); }
     return;
   }
   if (act === 'menu-konto' || act === 'menu-main') { S.sheet.panel = act === 'menu-konto' ? 'konto' : 'main'; return renderSheet(); }
@@ -1543,6 +1616,11 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'sq-search') { S.search = t.value; return render(); }
   if (t.id === 'skip-note' && S.sheet) { S.sheet.note = t.value; return; }
+  if (t.dataset.pz && S.sheet) {
+    S.sheet[t.dataset.pz] = t.value;
+    if (t.dataset.pz === 'until') { const d = Math.round((parseD(t.value || today()) - parseD(today())) / 864e5) + 1, l = $('#pz-len'); if (l) l.textContent = d > 0 ? `${d} ${d === 1 ? 'Tag' : 'Tage'}` : ''; }
+    return;
+  }
   if (t.dataset.pauseDays !== undefined && S.sheet && S.sheet.type === 'pause') {
     const d = S.sheet.days = clamp(Number(t.value) || 1, 1, 14), to = addDays(today(), d - 1), a = $('#pz-days'), b = $('#pz-to');
     if (a) a.textContent = `${d} ${d === 1 ? 'Tag' : 'Tage'}`; if (b) b.textContent = `bis ${WDL[wd(to)]}, ${fmtDate(to)}`; return;
@@ -1553,7 +1631,7 @@ document.addEventListener('input', ev => {
     const bl = $(`#${p}-blive`); if (bl) bl.textContent = bodyLive(st);
     return;
   }
-  if (t.dataset.ci && S.ci) { const k = t.dataset.ci; if (t.dataset.j !== undefined) S.ci.items[+t.dataset.i].sets[+t.dataset.j][k] = t.value; else if (t.dataset.i !== undefined) S.ci.items[+t.dataset.i][k] = t.value; else S.ci[k] = t.value; return; }
+  if (t.dataset.ci && S.ci) { ciSave(); const k = t.dataset.ci; if (t.dataset.j !== undefined) S.ci.items[+t.dataset.i].sets[+t.dataset.j][k] = t.value; else if (t.dataset.i !== undefined) S.ci.items[+t.dataset.i][k] = t.value; else S.ci[k] = t.value; return; }
   if (t.dataset.pe && S.pe) { if (t.dataset.i !== undefined) S.pe.items[+t.dataset.i][t.dataset.pe] = t.value; else S.pe[t.dataset.pe] = t.value; }
 });
 document.addEventListener('change', async ev => {
@@ -1567,7 +1645,7 @@ document.addEventListener('change', async ev => {
       const now = new Date(), stamp = `NOSKIP · ${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())} · ${S.ci.chal}`;
       const r = await makeJpeg(file, { max: 900, stamp, q: .72 });
       Object.assign(S.ci, { photo: r.dataUrl, blob: r.blob, verified: !file.lastModified || Date.now() - file.lastModified < 20 * 6e4 });
-      return renderSheet();
+      ciSave(true); return renderSheet();
     }
     if (t.dataset.proof) {
       if (file.lastModified && Date.now() - file.lastModified > 20 * 6e4) return toast('Der Nachweis muss ein gerade aufgenommenes Foto sein.');
@@ -1659,6 +1737,7 @@ async function checkVersion() {
     try { await refresh(); } catch (e) { } reset(); toast('Aktualisiert');
   });
 })();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && S.sheet && S.sheet.type === 'checkin') ciSave(true); });
 function boot() {
   readInviteHash(); render(); setTimeout(checkVersion, 2000);
   if (!window.supabase) { S.ready = true; S.fatal = 'Die App konnte nicht geladen werden. Prüf dein Internet und lade neu.'; return render(); }

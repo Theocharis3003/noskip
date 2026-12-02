@@ -123,6 +123,9 @@ function planShift(u, pl, k, m) {
   return sh;
 }
 function planFor(u, k, m) {
+  // In einer Pause gilt nur das (optionale) Ersatztraining
+  const pz = pauseOn(u, k);
+  if (pz) { const a = pz.alt; return a && Array.isArray(a.days) && a.days.includes(wd(k)) ? { type: 'train', title: a.title || 'Ersatztraining', items: Array.isArray(a.items) ? a.items : [], alt: true } : null; }
   const pl = planOn(u, k); if (!pl || !pl.days) return null;
   const sh = planShift(u, pl, k, m), idx = (((wd(k) - 1 - sh) % 7) + 7) % 7 + 1;
   const d = pl.days[idx]; return d && d.type === 'train' ? d : null;
@@ -157,7 +160,7 @@ function dayStatus(u, m, k, tk) {
   const L = m[k];
   // Als Fake gewertet (Sus): zählt, als wäre nichts eingetragen
   if (L && !(L.status === 'done' && L.sus === 'fake')) return L.status === 'skip' ? 'skip' : 'done';
-  if (k >= (u.created || '2000-01-01') && pauseOn(u, k)) return 'pause';
+  if (k >= (u.created || '2000-01-01') && pauseOn(u, k) && !planFor(u, k, m)) return 'pause';
   if (k > tk) return planFor(u, k, m) ? 'plan' : 'future';
   if (k < (u.created || '2000-01-01')) return 'pre';
   if (!planFor(u, k, m)) return 'rest';
