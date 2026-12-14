@@ -566,3 +566,23 @@ select.sel{min-height:46px;width:100%;padding:0 12px;border-radius:12px;border:1
 .mw-btns>*{flex:1;min-height:44px}
 .mw-nudge{background:var(--yel);border-color:var(--yel);color:#121417;font-weight:800}
 .mw-pz{background:color-mix(in srgb,#6b4fd8 12%,var(--bg));border-color:#6b4fd8;color:light-dark(#4a35b8,#cfc3ff)}
+
+/* ---------- Neuer Plan ---------- */
+.np-own{display:grid;gap:10px}
+.np-own>b{font:800 20px/1.1 var(--cond)}
+.np-h{margin-top:6px}
+.np-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.np-tabs .chip{padding:0 2px;font-size:14px;min-height:40px;justify-content:center;white-space:nowrap}
+.np-list{display:grid;gap:12px}
+.np-card{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:16px}
+.np-top{display:grid;gap:2px}
+.np-top b{font:800 20px/1.1 var(--cond)}
+.np-top span{font-size:13px;color:var(--mute)}
+.np-blocks{display:grid;gap:8px}
+.np-block{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--sur)}
+.np-block b{display:block;font:800 17px/1.2 var(--cond);margin-bottom:4px}
+.np-block ul{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+.np-block li{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.np-block em{font-style:normal;font-weight:700;color:var(--mute);white-space:nowrap}
+.np-acts{display:flex;gap:8px}
+.np-acts .btn{flex:1;min-height:42px}

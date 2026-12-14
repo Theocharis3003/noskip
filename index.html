@@ -586,6 +586,26 @@ select.sel{min-height:46px;width:100%;padding:0 12px;border-radius:12px;border:1
 .mw-nudge{background:var(--yel);border-color:var(--yel);color:#121417;font-weight:800}
 .mw-pz{background:color-mix(in srgb,#6b4fd8 12%,var(--bg));border-color:#6b4fd8;color:light-dark(#4a35b8,#cfc3ff)}
 
+/* ---------- Neuer Plan ---------- */
+.np-own{display:grid;gap:10px}
+.np-own>b{font:800 20px/1.1 var(--cond)}
+.np-h{margin-top:6px}
+.np-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.np-tabs .chip{padding:0 2px;font-size:14px;min-height:40px;justify-content:center;white-space:nowrap}
+.np-list{display:grid;gap:12px}
+.np-card{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:16px}
+.np-top{display:grid;gap:2px}
+.np-top b{font:800 20px/1.1 var(--cond)}
+.np-top span{font-size:13px;color:var(--mute)}
+.np-blocks{display:grid;gap:8px}
+.np-block{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--sur)}
+.np-block b{display:block;font:800 17px/1.2 var(--cond);margin-bottom:4px}
+.np-block ul{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+.np-block li{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.np-block em{font-style:normal;font-weight:700;color:var(--mute);white-space:nowrap}
+.np-acts{display:flex;gap:8px}
+.np-acts .btn{flex:1;min-height:42px}
+
 #app{padding-top:env(safe-area-inset-top,0px)}
 </style>
 </head>
@@ -3174,7 +3194,7 @@ function computeStats(u, logs, tk = today()) {
 
 if (typeof module !== 'undefined') module.exports = { pauseOn, pausesOf, DAY_START_H, dayStatus, settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
 
-const APP_VERSION = '2026.12.02-1603';
+const APP_VERSION = '2026.12.14-1844';
 // ---------- NOSKIP app ----------
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3222,13 +3242,33 @@ const svg = (k, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidde
 
 const P = (title, items) => ({ type: 'train', title, items: items.map(([n, s, r, w]) => ({ n, s, r, w: w || '' })) });
 const RD = { type: 'rest' };
+// Vorgefertigte Trainingsblöcke (Übung, Sätze, Wiederholungen)
+const BLOCKS = {
+  "Ganzkörper": [["Flys", 3, "6-8"], ["Latzug Breit", 3, "6-8"], ["Rudern Eng", 2, "6-8"], ["Preacher Curls", 3, "8-10"], ["Trizeps Pushdowns", 3, "8-10"], ["Seitheben", 3, "8-10"], ["Beinstrecker", 3, "6-8"], ["Beinbeuger", 3, "6-8"], ["Adduktoren", 2, "6-8"]],
+  "Upper": [["Flys", 3, "6-8"], ["Schrägbankdrücken", 2, "6-8"], ["Latzug Breit", 3, "6-8"], ["Rudern Eng", 2, "6-8"], ["Preacher Curls", 3, "8-10"], ["Trizeps Pushdowns", 3, "8-10"], ["Seitheben", 3, "8-10"]],
+  "Lower": [["Beinbeuger", 3, "6-8"], ["Beinstrecker", 3, "6-8"], ["RDLs", 2, "6-8"], ["Beinpresse", 2, "6-8"], ["Adduktoren", 3, "6-8"], ["Waden", 3, "8-10"], ["Bauch (optional)", 3, "6-8"]],
+  "Torso": [["Seitheben", 3, "8-10"], ["Flys", 3, "6-8"], ["Schrägbankdrücken", 2, "6-8"], ["Latzug Breit", 3, "6-8"], ["Rudern Eng", 3, "6-8"], ["Rudern Breit", 2, "6-8"]],
+  "Limbs": [["Dips", 3, "6-8"], ["Preacher Curls", 3, "8-10"], ["Trizeps Pushdowns", 2, "6-8"], ["Hammer Curls", 2, "6-8"], ["Beinstrecker", 3, "6-8"], ["Beinbeuger", 3, "6-8"], ["Adduktoren", 3, "6-8"]],
+  "Push": [["Seitheben", 3, "8-10"], ["Flys", 3, "6-8"], ["Schrägbankdrücken", 3, "6-8"], ["Brustpresse", 3, "6-8"], ["Trizeps Pushdowns", 3, "8-10"], ["Trizeps Extensions", 3, "8-10"]],
+  "Pull": [["Latzug Breit", 3, "6-8"], ["Latzug Eng", 3, "6-8"], ["Rudern Breit", 3, "6-8"], ["Rudern Eng", 3, "6-8"], ["Preacher Curls", 3, "8-10"], ["Hammer Curls", 2, "6-8"], ["Reverse Flys", 3, "6-8"]],
+  "Brust & Rücken": [["Flys", 3, "6-8"], ["Schrägbankdrücken", 3, "6-8"], ["Brustpresse", 3, "6-8"], ["Latzug Breit", 3, "6-8"], ["Rudern Eng", 3, "6-8"], ["Rudern Breit", 3, "6-8"]],
+  "Arme & Schultern": [["Seitheben", 3, "8-10"], ["Schulterdrücken", 2, "6-8"], ["Reverse Flys", 3, "6-8"], ["Preacher Curls", 3, "8-10"], ["Hammer Curls", 2, "6-8"], ["Trizeps Pushdowns", 3, "8-10"], ["Trizeps Extensions", 3, "8-10"]]
+};
+const B = name => P(name, BLOCKS[name]);
 const TPL = {
-  gk3: { k: 'gym', n: 'Ganzkörper 3x', d: 'Mo, Mi, Fr. Perfekt zum Starten.', plan: { 1: P('Ganzkörper A', [['Kniebeuge', 3, 6], ['Bankdrücken', 3, 6], ['Rudern', 3, 10], ['Planks', 3, 45]]), 2: RD, 3: P('Ganzkörper B', [['Kreuzheben', 3, 5], ['Schulterdrücken', 3, 8], ['Klimmzüge', 3, 6], ['Ausfallschritte', 3, 10]]), 4: RD, 5: P('Ganzkörper A', [['Kniebeuge', 3, 6], ['Bankdrücken', 3, 6], ['Rudern', 3, 10], ['Planks', 3, 45]]), 6: RD, 7: RD } },
-  ul4: { k: 'gym', n: 'Upper / Lower 4x', d: 'Ober- und Unterkörper im Wechsel.', plan: { 1: P('Oberkörper', [['Bankdrücken', 4, 6], ['Rudern', 4, 8], ['Schulterdrücken', 3, 8], ['Klimmzüge', 3, 8]]), 2: P('Unterkörper', [['Kniebeuge', 4, 6], ['Rumänisches Kreuzheben', 3, 10], ['Beinpresse', 3, 12], ['Wadenheben', 4, 15]]), 3: RD, 4: P('Oberkörper', [['Schrägbankdrücken', 4, 8], ['Klimmzüge', 4, 8], ['Seitheben', 3, 15], ['Bizepscurls', 3, 12]]), 5: P('Unterkörper', [['Kreuzheben', 3, 5], ['Ausfallschritte', 3, 10], ['Beinbeuger', 3, 12]]), 6: RD, 7: RD } },
-  ppl: { k: 'gym', n: 'Push / Pull / Legs', d: '6 Tage. Für Leute, die es ernst meinen.', plan: { 1: P('Push', [['Bankdrücken', 4, 8], ['Schulterdrücken', 3, 8], ['Dips', 3, 10], ['Trizepsdrücken', 3, 12]]), 2: P('Pull', [['Kreuzheben', 3, 5], ['Klimmzüge', 4, 8], ['Rudern', 3, 10], ['Bizepscurls', 3, 12]]), 3: P('Legs', [['Kniebeuge', 4, 8], ['Beinpresse', 3, 12], ['Beinbeuger', 3, 12], ['Wadenheben', 4, 15]]), 4: P('Push', [['Schrägbankdrücken', 4, 8], ['Schulterdrücken', 3, 10], ['Seitheben', 4, 15]]), 5: P('Pull', [['Klimmzüge', 4, 8], ['Rudern', 3, 10], ['Face Pulls', 3, 15]]), 6: P('Legs', [['Kniebeuge', 3, 10], ['Ausfallschritte', 3, 12], ['Hip Thrust', 3, 10]]), 7: RD } },
-  run3: { k: 'run', n: 'Laufen 3x + Kraft', d: 'Intervalle, locker, langer Lauf. Plus ein Kraftzirkel.', plan: { 1: P('Kraft-Zirkel', [['Kniebeuge', 3, 12], ['Klimmzüge', 3, 8], ['Planks', 3, 60]]), 2: P('Intervalle', [['Intervalle 6×800 m', 6, 1]]), 3: RD, 4: P('Lockerer Lauf', [['Locker laufen 6 km', 1, 1]]), 5: RD, 6: P('Langer Lauf', [['Langer Lauf 12 km', 1, 1]]), 7: RD } },
-  box4: { k: 'box', n: 'Boxen 4x', d: 'Technik, Sandsack, Sparring und Kondition.', plan: { 1: P('Technik', [['Schattenboxen', 4, 3], ['Pratzen', 6, 3]]), 2: P('Kraft', [['Kreuzheben', 3, 5], ['Klimmzüge', 3, 8], ['Liegestütze', 3, 20]]), 3: RD, 4: P('Sandsack', [['Sandsack-Runden', 8, 3], ['Seilspringen', 3, 3]]), 5: RD, 6: P('Sparring', [['Sparring-Runden', 6, 3]]), 7: P('Lauf', [['Locker laufen 5 km', 1, 1]]) } },
-  empty: { k: '', n: 'Leer starten', d: 'Alles Ruhetage. Du trägst selbst ein.', plan: { 1: RD, 2: RD, 3: RD, 4: RD, 5: RD, 6: RD, 7: RD } }
+  gk2: { k: 'gym', g: 2, n: "Ganzkörper", d: "Mo und Do Ganzkörper", plan: { 1: B("Ganzkörper"), 2: RD, 3: RD, 4: B("Ganzkörper"), 5: RD, 6: RD, 7: RD } },
+  ulg3: { k: 'gym', g: 3, n: "Upper / Lower / Ganzkörper", d: "Mo Ganzkörper, Mi Upper, Fr Lower", plan: { 1: B("Ganzkörper"), 2: RD, 3: B("Upper"), 4: RD, 5: B("Lower"), 6: RD, 7: RD } },
+  tl4: { k: 'gym', g: 4, n: "Torso / Limbs", d: "Torso, Limbs, Ruhe, Torso, Limbs", plan: { 1: B("Torso"), 2: B("Limbs"), 3: RD, 4: B("Torso"), 5: B("Limbs"), 6: RD, 7: RD } },
+  ul4: { k: 'gym', g: 4, n: "Upper / Lower", d: "Upper, Lower, Ruhe, Upper, Lower", plan: { 1: B("Upper"), 2: B("Lower"), 3: RD, 4: B("Upper"), 5: B("Lower"), 6: RD, 7: RD } },
+  ppl5: { k: 'gym', g: 5, n: "PPL (1x Beine)", d: "Push, Pull, Lower, Ruhe, Push, Pull", plan: { 1: B("Push"), 2: B("Pull"), 3: B("Lower"), 4: RD, 5: B("Push"), 6: B("Pull"), 7: RD } },
+  arn5: { k: 'gym', g: 5, n: "Arnold (1x Beine)", d: "Brust & Rücken, Arme & Schultern, Lower, Ruhe, Brust & Rücken, Arme & Schultern", plan: { 1: B("Brust & Rücken"), 2: B("Arme & Schultern"), 3: B("Lower"), 4: RD, 5: B("Brust & Rücken"), 6: B("Arme & Schultern"), 7: RD } },
+  pa5: { k: 'gym', g: 5, n: "PPL x Arnold (1x Beine)", d: "Brust & Rücken, Arme & Schultern, Ruhe, Push, Pull, Lower", plan: { 1: B("Brust & Rücken"), 2: B("Arme & Schultern"), 3: RD, 4: B("Push"), 5: B("Pull"), 6: B("Lower"), 7: RD } },
+  ppl6: { k: 'gym', g: 6, n: "PPL", d: "Push, Pull, Lower, Push, Pull, Lower", plan: { 1: B("Push"), 2: B("Pull"), 3: B("Lower"), 4: B("Push"), 5: B("Pull"), 6: B("Lower"), 7: RD } },
+  arn6: { k: 'gym', g: 6, n: "Arnold", d: "Brust & Rücken, Arme & Schultern, Lower, zweimal", plan: { 1: B("Brust & Rücken"), 2: B("Arme & Schultern"), 3: B("Lower"), 4: B("Brust & Rücken"), 5: B("Arme & Schultern"), 6: B("Lower"), 7: RD } },
+  pa6: { k: 'gym', g: 6, n: "PPL x Arnold", d: "Brust & Rücken, Arme & Schultern, Lower, Push, Pull, Lower", plan: { 1: B("Brust & Rücken"), 2: B("Arme & Schultern"), 3: B("Lower"), 4: B("Push"), 5: B("Pull"), 6: B("Lower"), 7: RD } },
+  run3: { k: 'run', g: 0, n: 'Laufen 3x + Kraft', d: 'Intervalle, locker, langer Lauf. Plus ein Kraftzirkel.', plan: { 1: P('Kraft-Zirkel', [['Kniebeuge', 3, 12], ['Klimmzüge', 3, 8], ['Planks', 3, 60]]), 2: P('Intervalle', [['Intervalle 6×800 m', 6, 1]]), 3: RD, 4: P('Lockerer Lauf', [['Locker laufen 6 km', 1, 1]]), 5: RD, 6: P('Langer Lauf', [['Langer Lauf 12 km', 1, 1]]), 7: RD } },
+  box4: { k: 'box', g: 0, n: 'Boxen 4x', d: 'Technik, Sandsack, Sparring und Kondition.', plan: { 1: P('Technik', [['Schattenboxen', 4, 3], ['Pratzen', 6, 3]]), 2: P('Kraft', [['Kreuzheben', 3, 5], ['Klimmzüge', 3, 8], ['Liegestütze', 3, 20]]), 3: RD, 4: P('Sandsack', [['Sandsack-Runden', 8, 3], ['Seilspringen', 3, 3]]), 5: RD, 6: P('Sparring', [['Sparring-Runden', 6, 3]]), 7: P('Lauf', [['Locker laufen 5 km', 1, 1]]) } },
+  empty: { k: '', g: -1, n: 'Leer starten', d: 'Alles Ruhetage. Du trägst selbst ein.', plan: { 1: RD, 2: RD, 3: RD, 4: RD, 5: RD, 6: RD, 7: RD } }
 };
 
 // ---------- KFA-Beispiele (eigene Illustrationen) ----------
@@ -4135,7 +4175,10 @@ const UPDATES = [
   'Skip-Fenster neu: Krank, Verletzt, Urlaub, Familie / Privat, Keine Lust, Sonstiges',
   'Länger krank, verletzt oder im Urlaub? Pause direkt beim Skippen einlegen, mit Kalender und ohne 14-Tage-Grenze',
   'Optional Ersatztraining für die Pause: einfach einen deiner Pläne auswählen',
-  'Sammelkarte im Feed: verpasste Tage pro Person und Woche in einer Karte statt einzeln'
+  'Sammelkarte im Feed: verpasste Tage pro Person und Woche in einer Karte statt einzeln',
+  'Neuer Plan: direkt eigenen Plan erstellen oder eine Vorlage nehmen',
+  'Neue vorgefertigte Pläne für 2 bis 6 Tage: Ganzkörper, Upper / Lower, Torso / Limbs, PPL, Arnold, PPL x Arnold',
+  'Check-in zeigt den Ziel-Wiederholungsbereich (z. B. 6-8) als Hinweis an'
 ];
 const UPDATES_OLD = [
   'Check-in bis 5 Uhr morgens zählt noch für den Vortag',
@@ -4400,7 +4443,8 @@ function startCheckin() {
   const u = me(), tk = today(), m = logMap(S.uid);
   if (m[tk] && m[tk].status === 'done') return toast('Heute schon eingecheckt. Morgen wieder.');
   const p = planFor(u, tk, m) || { title: 'Freies Training', items: [] }, last = lastSets();
-  const items = (p.items || []).map(it => { const ls = last[String(it.n).toLowerCase().trim()]; return { n: it.n, last: ls ? setSummary({ sets: ls }) : '', sets: Array.from({ length: clamp(Number(it.s) || 3, 1, 10) }, (_, i) => ({ w: String((ls && ls[i] ? ls[i].w : it.w) || ''), r: String(num(ls && ls[i] ? ls[i].r : it.r) || '') })) }; });
+  const items = (p.items || []).map(it => { const ls = last[String(it.n).toLowerCase().trim()]; const rng = it.r != null && !/^\d+$/.test(String(it.r).trim());
+    return { n: it.n, t: it.r ? String(it.r).slice(0, 12) : '', last: ls ? setSummary({ sets: ls }) : '', sets: Array.from({ length: clamp(Number(it.s) || 3, 1, 10) }, (_, i) => ({ w: String((ls && ls[i] ? ls[i].w : it.w) || ''), r: ls && ls[i] ? String(num(ls[i].r) || '') : rng ? '' : String(num(it.r) || '') })) }; });
   if (!items.length) items.push({ n: '', sets: [{ w: '', r: '' }] });
   S.ci = { title: p.title || 'Training', items, km: '', min: '', note: '', photo: null, blob: null, verified: false, busy: false, chal: challengeFor(u, tk) };
   const dr = ciLoad();
@@ -4418,7 +4462,7 @@ function sheetCheckin() {
     ${c.photo && !c.verified ? '<p class="err">Das Foto ist älter als 20 Minuten. Es wird als „nicht live“ markiert.</p>' : ''}</div>
     ${cardioFirst ? cardio : ''}
     <div class="stack"><h3>Übungen</h3>${c.items.map((it, i) => `<div class="box"><div style="display:flex;gap:8px"><input id="ci-n-${i}" type="text" aria-label="Übung" placeholder="Übung, z. B. Bankdrücken" data-ci="n" data-i="${i}" value="${esc(it.n)}"><button class="icon-x" data-act="ci-delex" data-i="${i}" aria-label="Übung entfernen">×</button></div>${it.last ? `<span class="hint">Letztes Mal: ${esc(it.last)}</span>` : ''}
-      ${it.sets.map((s, j) => `<div class="setrow"><span class="n">${j + 1}</span><input id="ci-w-${i}-${j}" type="number" inputmode="decimal" placeholder="kg" aria-label="Satz ${j + 1} Gewicht" data-ci="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}"><input id="ci-r-${i}-${j}" type="number" inputmode="numeric" placeholder="Wdh." aria-label="Satz ${j + 1} Wiederholungen" data-ci="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}"><button class="icon-x" data-act="ci-delset" data-i="${i}" data-j="${j}" aria-label="Satz entfernen">−</button></div>`).join('')}
+      ${it.sets.map((s, j) => `<div class="setrow"><span class="n">${j + 1}</span><input id="ci-w-${i}-${j}" type="number" inputmode="decimal" placeholder="kg" aria-label="Satz ${j + 1} Gewicht" data-ci="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}"><input id="ci-r-${i}-${j}" type="number" inputmode="numeric" placeholder="${esc(it.t || 'Wdh.')}" aria-label="Satz ${j + 1} Wiederholungen" data-ci="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}"><button class="icon-x" data-act="ci-delset" data-i="${i}" data-j="${j}" aria-label="Satz entfernen">−</button></div>`).join('')}
       <button class="btn sm ghost" data-act="ci-addset" data-i="${i}">+ Satz</button></div>`).join('')}
     <button class="btn" data-act="ci-addex">+ Übung</button></div>
     ${cardioFirst ? '' : cardio}
@@ -4481,13 +4525,28 @@ function sheetPlan() {
 function dayFromPe(e) {
   return e.type === 'train' ? { type: 'train', title: e.title.trim().slice(0, 40) || 'Training', items: e.items.filter(i => String(i.n).trim()).slice(0, 15).map(i => ({ n: String(i.n).trim().slice(0, 60), s: clamp(Math.round(num(i.s) || 1), 1, 20), r: num(i.r) != null && String(num(i.r)) === String(i.r).trim() ? num(i.r) : String(i.r).trim().slice(0, 12), w: num(i.w) || '' })) } : { type: 'rest' };
 }
+const NP_TABS = [[2, '2 Tage'], [3, '3 Tage'], [4, '4 Tage'], [5, '5 Tage'], [6, '6 Tage'], [0, 'Andere']];
 function sheetNewPlan() {
-  const e = S.np;
+  const e = S.np, g = e.g ?? 2;
+  const card = ([k, t]) => {
+    const days = [1, 2, 3, 4, 5, 6, 7].map(d => t.plan[d]), blocks = [];
+    for (const d of days) if (d.type === 'train' && !blocks.some(b => b.title === d.title)) blocks.push(d);
+    return `<div class="np-card">
+      <div class="np-top"><b>${esc(t.n)}</b><span>${esc(t.d)}</span></div>
+      <div class="wstrip">${days.map((d, i) => `<div class="ws${d.type === 'train' ? ' tr' : ''}"><b>${WD[i + 1]}</b><span>${d.type === 'train' ? esc(d.title) : 'Ruhe'}</span></div>`).join('')}</div>
+      ${e.open === k ? `<div class="np-blocks">${blocks.map(b => `<div class="np-block"><b>${esc(b.title)}</b><ul>${b.items.map(x => `<li><span>${esc(x.n)}</span><em>${x.s} × ${esc(String(x.r))}</em></li>`).join('')}</ul></div>`).join('')}</div>` : ''}
+      <div class="np-acts"><button class="btn sm ghost" data-act="np-more" data-v="${k}" aria-expanded="${e.open === k}">${e.open === k ? 'Übungen ausblenden' : 'Übungen ansehen'}</button><button class="btn sm pri" data-act="np-use" data-v="${k}">Plan nehmen</button></div>
+    </div>`;
+  };
   return `${sheetHead('Neuer Plan')}
-    <label class="f">Name<input id="np-name" type="text" maxlength="40" value="${esc(e.name)}" placeholder="z. B. Torso / Limbs"></label>
-    <label class="f">Art<select id="np-kind">${Object.entries(GOALS).map(([k, g]) => `<option value="${k}" ${e.kind === k ? 'selected' : ''}>${g.n}</option>`).join('')}</select></label>
-    <div><p style="font-weight:600;font-size:14px;margin-bottom:6px">Starten mit</p><div class="list">${Object.entries(TPL).map(([k, t]) => `<button class="row" data-act="np-tpl" data-v="${k}" aria-pressed="${e.tpl === k}"><span class="grow"><b>${t.n}</b><span>${t.d}</span></span>${e.tpl === k ? '<span class="tag grn">Gewählt</span>' : ''}</button>`).join('')}</div></div>
-    ${e.err ? `<p class="err" role="alert">${esc(e.err)}</p>` : ''}<button class="btn pri wide" data-act="np-save">Plan anlegen</button>`;
+    <div class="box np-own"><b>Eigenen Plan erstellen</b>
+      <label class="f">Name<input id="np-name" type="text" maxlength="40" value="${esc(e.name)}" placeholder="z. B. Mein Split"></label>
+      <label class="f">Art<select id="np-kind">${Object.entries(GOALS).map(([k, x]) => `<option value="${k}" ${e.kind === k ? 'selected' : ''}>${x.n}</option>`).join('')}</select></label>
+      ${e.err ? `<p class="err" role="alert">${esc(e.err)}</p>` : ''}
+      <button class="btn pri wide" data-act="np-save">Neuen Plan erstellen</button></div>
+    <h3 class="np-h">Vorgefertigte Pläne</h3>
+    <div class="chips np-tabs" role="tablist">${NP_TABS.map(([n, l]) => `<button class="chip" role="tab" data-act="np-g" data-v="${n}" aria-pressed="${g === n}">${l}</button>`).join('')}</div>
+    <div class="np-list">${Object.entries(TPL).filter(([, t]) => t.g === g).map(card).join('')}</div>`;
 }
 function sheetPdel() {
   const pl = plansOf(me()).plans.find(p => p.id === S.sheet.id);
@@ -4612,7 +4671,7 @@ document.addEventListener('click', async ev => {
       S.ob = null; S.view = 'plan'; render(); window.scrollTo(0, 0);
       toast('Profil steht. Jetzt deinen ersten Plan.');
       try { if (localStorage.getItem('noskip-add')) { setTimeout(checkInvite, 300); return; } } catch (e) { }
-      setTimeout(() => { if (S.view === 'plan' && me() && !plansOf(me()).plans.length) { S.np = { name: '', kind: me().goal || 'gym', tpl: 'empty', err: '' }; openSheet('np'); } }, 600);
+      setTimeout(() => { if (S.view === 'plan' && me() && !plansOf(me()).plans.length) { S.np = { name: '', kind: me().goal || 'gym', g: 2, open: null, err: '' }; openSheet('np'); } }, 600);
     } catch (e) { o.busy = false; o.err = errMsg(e); render(); }
     return;
   }
@@ -4665,14 +4724,20 @@ document.addEventListener('click', async ev => {
     if (await savePlans(P => { const pl = P.plans.find(x => x.id === e.pid); if (pl) { pl.days = pl.days || {}; pl.days[e.d] = day; } }, `„${day.title}“ am ${WDL[e.d]} eingefügt.`)) closeSheet();
     return;
   }
-  if (act === 'np-open') { S.np = { name: '', kind: me().goal || 'gym', tpl: 'empty', err: '' }; return openSheet('np'); }
-  if (act === 'np-tpl') { const e = S.np, prev = TPL[e.tpl]; e.name = $('#np-name').value; e.kind = $('#np-kind').value; if (!e.name.trim() || (prev && e.name === prev.n)) e.name = v === 'empty' ? '' : TPL[v].n; if (TPL[v].k) e.kind = TPL[v].k; e.tpl = v; return renderSheet(); }
+  if (act === 'np-open') { S.np = { name: '', kind: me().goal || 'gym', g: 2, open: null, err: '' }; return openSheet('np'); }
+  if (act === 'np-g' || act === 'np-more') { const e = S.np, n = $('#np-name'), kd = $('#np-kind'); if (n) e.name = n.value; if (kd) e.kind = kd.value; if (act === 'np-g') { e.g = Number(v); e.open = null; } else e.open = e.open === v ? null : v; return renderSheet(); }
+  if (act === 'np-use') {
+    const t = TPL[v]; if (!t) return;
+    const id = 'p' + Date.now().toString(36); let first = false;
+    if (await savePlans(P => { P.plans.push({ id, name: t.n, kind: t.k || 'gym', days: clone(t.plan) }); if (!P.active || !P.plans.some(x => x.id === P.active)) { P.active = id; P.hist.push({ d: today(), id }); first = true; } }, `„${t.n}“ angelegt.`)) { closeSheet(); S.planOpen = id; go('plan'); if (first) toast(`„${t.n}“ ist jetzt dein aktiver Plan.`); }
+    return;
+  }
   if (act === 'np-save') {
     const e = S.np; e.name = $('#np-name').value.trim().slice(0, 40); e.kind = $('#np-kind').value;
     if (!e.name) { e.err = 'Gib dem Plan einen Namen.'; return renderSheet(); }
     const id = 'p' + Date.now().toString(36);
     let first = false;
-    if (await savePlans(P => { P.plans.push({ id, name: e.name, kind: e.kind, days: clone(TPL[e.tpl].plan) }); if (!P.active || !P.plans.some(x => x.id === P.active)) { P.active = id; P.hist.push({ d: today(), id }); first = true; } }, first ? `„${e.name}“ ist jetzt dein aktiver Plan.` : `„${e.name}“ angelegt.`)) { closeSheet(); S.planOpen = id; go('plan'); }
+    if (await savePlans(P => { P.plans.push({ id, name: e.name, kind: e.kind, days: clone(TPL.empty.plan) }); if (!P.active || !P.plans.some(x => x.id === P.active)) { P.active = id; P.hist.push({ d: today(), id }); first = true; } }, first ? `„${e.name}“ ist jetzt dein aktiver Plan.` : `„${e.name}“ angelegt.`)) { closeSheet(); S.planOpen = id; go('plan'); }
     return;
   }
   if (act === 'plan-flex') { const f = a.dataset.f === '1'; await savePlans(P => { const pl = P.plans.find(x => x.id === v); if (pl && !!pl.flex !== f) { pl.flex = f; pl.flexSince = f ? today() : ''; } }, f ? 'Flexibel: Skips verschieben ab jetzt den Plan.' : 'Fest: Trainings bleiben an ihren Wochentagen.'); return; }
@@ -4732,7 +4797,7 @@ document.addEventListener('click', async ev => {
   if (act === 'alt-toggle') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.alt = !S.sheet.alt; S.sheet.err = ''; return renderSheet(); }
   if (act === 'pz-day') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.until = v; return renderSheet(); }
   if (act === 'pz-mon') { const n = $('#skip-note'); if (n) S.sheet.note = n.value; S.sheet.calM = v; return renderSheet(); }
-  if (act === 'go-plan-new') { closeSheet(); go('plan'); S.np = { name: '', kind: 'fit', tpl: 'empty', err: '' }; return openSheet('np'); }
+  if (act === 'go-plan-new') { closeSheet(); go('plan'); S.np = { name: '', kind: 'fit', g: 2, open: null, err: '' }; return openSheet('np'); }
   if (act === 'pause-kind') { S.sheet.kind = v; return renderSheet(); }
   if (act === 'pause-save') {
     const e = S.sheet; if (!e.kind || curPause(me())) return;
