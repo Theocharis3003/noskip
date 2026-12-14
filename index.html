@@ -3194,7 +3194,7 @@ function computeStats(u, logs, tk = today()) {
 
 if (typeof module !== 'undefined') module.exports = { pauseOn, pausesOf, DAY_START_H, dayStatus, settleXP, weekXP, monday, computeStats, physical, plansOf, planFor, activePlan, exProgress, strengthPts, bodyPts, e1rm, addDays, today, bodyFat };
 
-const APP_VERSION = '2026.12.14-1844';
+const APP_VERSION = '2026.12.14-1847';
 // ---------- NOSKIP app ----------
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -4170,17 +4170,17 @@ function notifHTML(n, fresh) {
 }
 // Update-Liste im Testphase-Kasten
 const UPDATES = [
+  'Neuer Plan: direkt eigenen Plan erstellen oder eine Vorlage nehmen',
+  'Neue vorgefertigte Pläne für 2 bis 6 Tage: Ganzkörper, Upper / Lower, Torso / Limbs, PPL, Arnold, PPL x Arnold',
+  'Check-in zeigt den Ziel-Wiederholungsbereich (z. B. 6-8) als Hinweis an'
+];
+const UPDATES_OLD = [
   'Kreise bei „Squad heute“ werden oben nicht mehr abgeschnitten',
   'Check-in wird zwischengespeichert: Gewichte, Notiz und Foto bleiben, auch wenn du die App zwischendurch schließt',
   'Skip-Fenster neu: Krank, Verletzt, Urlaub, Familie / Privat, Keine Lust, Sonstiges',
   'Länger krank, verletzt oder im Urlaub? Pause direkt beim Skippen einlegen, mit Kalender und ohne 14-Tage-Grenze',
   'Optional Ersatztraining für die Pause: einfach einen deiner Pläne auswählen',
   'Sammelkarte im Feed: verpasste Tage pro Person und Woche in einer Karte statt einzeln',
-  'Neuer Plan: direkt eigenen Plan erstellen oder eine Vorlage nehmen',
-  'Neue vorgefertigte Pläne für 2 bis 6 Tage: Ganzkörper, Upper / Lower, Torso / Limbs, PPL, Arnold, PPL x Arnold',
-  'Check-in zeigt den Ziel-Wiederholungsbereich (z. B. 6-8) als Hinweis an'
-];
-const UPDATES_OLD = [
   'Check-in bis 5 Uhr morgens zählt noch für den Vortag',
   'Pause-Modus 🏖️ für Krank, Verletzt oder Urlaub (bis 14 Tage, keine Minuspunkte, Streak friert ein)',
   'Streak-Flamme 🔥 oben neben der Glocke, mit Warnung wenn deine Streak heute reißt',
